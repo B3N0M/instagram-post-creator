@@ -1,0 +1,2784 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Karuzela IG — Planer postów (Rust + WASM)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141418'/%3E%3Crect x='6' y='7' width='15' height='18' rx='3' fill='none' stroke='%23ffffff' stroke-width='2.4'/%3E%3Cpath d='M24 10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <meta name="description" content="Szybki, webowy planer karuzeli na Instagrama napisany w języku Rust (WebAssembly). Do 20 zdjęć w formacie 4:5, poziomym 1.91:1 i 1:1 z zamianą kolejności i podglądem kadrowania." />
+  <style>
+    :root {
+      --background: #f5f5f7;
+      --content: #ececef;
+      --card: #ffffff;
+      --border: #d8d8df;
+      --foreground: #141418;
+      --muted-foreground: #5c5c69;
+      --primary: #141418;
+      --primary-foreground: #ffffff;
+      --link: #0f62fe;
+      --success: #15803d;
+      --warning: #b45309;
+      --error: #dc2626;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0e0e11;
+        --content: #18181d;
+        --card: #141418;
+        --border: #2a2a33;
+        --foreground: #f4f4f6;
+        --muted-foreground: #9a9aa8;
+        --primary: #f4f4f6;
+        --primary-foreground: #111115;
+        --link: #60a5fa;
+        --success: #4ade80;
+        --warning: #fbbf24;
+        --error: #f87171;
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      background: transparent;
+      border: 0;
+      padding: 0;
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .app-shell {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 14px 16px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    /* Top bar */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 14px;
+      padding: 10px 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--primary);
+      color: var(--primary-foreground);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 0;
+      line-height: 1.15;
+    }
+
+    .brand-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      margin-top: 2px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--content, var(--background));
+      color: var(--muted-foreground);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .badge-ok {
+      color: var(--success);
+      border-color: color-mix(in srgb, var(--success) 35%, transparent);
+    }
+
+    .badge-warn {
+      color: var(--warning);
+      border-color: color-mix(in srgb, var(--warning) 40%, transparent);
+    }
+
+    .topbar-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .segmented {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--content, var(--background));
+      border: 1px solid var(--border);
+      gap: 2px;
+    }
+
+    .seg-btn {
+      padding: 5px 10px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted-foreground);
+      transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .seg-btn:hover {
+      color: var(--foreground);
+    }
+
+    .seg-btn[aria-pressed="true"] {
+      background: var(--card);
+      color: var(--foreground);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--foreground);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 120ms ease, border-color 120ms ease, transform 100ms ease;
+    }
+
+    .icon-btn:hover:not(:disabled) {
+      background: var(--content, var(--background));
+      border-color: var(--muted-foreground);
+    }
+
+    .icon-btn:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--foreground);
+      transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease, transform 100ms ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--content, var(--background));
+      border-color: var(--muted-foreground);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: transparent;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary);
+      filter: brightness(1.08);
+      border-color: transparent;
+    }
+
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+
+    .btn-active {
+      background: color-mix(in srgb, var(--primary) 14%, var(--card));
+      border-color: var(--primary);
+      color: var(--foreground);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      color: var(--error);
+      border-color: color-mix(in srgb, var(--error) 45%, transparent);
+    }
+
+    /* Main 2-column layout */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(320px, 440px) minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 920px) {
+      .workspace {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    /* Instagram Feed Preview Card */
+    .ig-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .ig-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .ig-author {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .ig-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #f58529 0%, #dd2a7b 55%, #8134af 100%);
+      padding: 2px;
+      flex-shrink: 0;
+    }
+
+    .ig-avatar-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      background: var(--card);
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--foreground);
+    }
+
+    .ig-author-inputs {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .ig-inline-input {
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      padding: 1px 4px;
+      margin-left: -4px;
+      width: 100%;
+      outline: none;
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+
+    .ig-inline-input:hover {
+      border-color: var(--border);
+    }
+
+    .ig-inline-input:focus {
+      border-color: var(--primary);
+      background: var(--content, var(--background));
+    }
+
+    .ig-handle-input {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--foreground);
+    }
+
+    .ig-loc-input {
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+
+    /* Carousel viewport */
+    .ig-stage-wrap {
+      position: relative;
+      width: 100%;
+      background: var(--content, var(--background));
+      overflow: hidden;
+      transition: aspect-ratio 220ms cubic-bezier(0.22, 1, 0.36, 1);
+      aspect-ratio: 4 / 5;
+      touch-action: pan-y;
+    }
+
+    .ig-stage-wrap.ratio-4x5 {
+      aspect-ratio: 4 / 5;
+    }
+
+    .ig-stage-wrap.ratio-191 {
+      aspect-ratio: 1.91 / 1;
+    }
+
+    .ig-stage-wrap.ratio-1x1 {
+      aspect-ratio: 1 / 1;
+    }
+
+    .ig-stage-wrap.drag-over {
+      outline: 2px dashed var(--primary);
+      outline-offset: -4px;
+    }
+
+    #previewCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    #previewCanvas.pannable {
+      cursor: grab;
+    }
+
+    #previewCanvas.panning {
+      cursor: grabbing;
+    }
+
+    .empty-drop {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      gap: 12px;
+      background: var(--content, var(--background));
+    }
+
+    .empty-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      border: 1px dashed var(--muted-foreground);
+      color: var(--muted-foreground);
+      display: grid;
+      place-items: center;
+    }
+
+    .empty-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .empty-desc {
+      font-size: 13px;
+      color: var(--muted-foreground);
+      margin: 0;
+      max-width: 260px;
+    }
+
+    .empty-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .stage-counter {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(15, 15, 18, 0.72);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+      backdrop-filter: blur(6px);
+      pointer-events: none;
+    }
+
+    .stage-ratio-pill {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: rgba(15, 15, 18, 0.65);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      backdrop-filter: blur(6px);
+      pointer-events: none;
+    }
+
+    .stage-hint {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 15, 18, 0.66);
+      color: #fff;
+      font-size: 12px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      backdrop-filter: blur(6px);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 180ms ease;
+      white-space: nowrap;
+    }
+
+    .ig-stage-wrap:hover .stage-hint.visible {
+      opacity: 1;
+    }
+
+    .carousel-arrow {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.9);
+      color: #111;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+      transition: transform 120ms ease, opacity 120ms ease;
+      z-index: 2;
+    }
+
+    .carousel-arrow:hover:not(:disabled) {
+      transform: translateY(-50%) scale(1.06);
+    }
+
+    .carousel-arrow:disabled {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .carousel-arrow.prev {
+      left: 10px;
+    }
+
+    .carousel-arrow.next {
+      right: 10px;
+    }
+
+    @keyframes slideInRight {
+      from { opacity: 0.45; transform: translateX(18px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    @keyframes slideInLeft {
+      from { opacity: 0.45; transform: translateX(-18px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    @keyframes swapPulse {
+      0% { transform: scale(0.97); opacity: 0.7; }
+      60% { transform: scale(1.01); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .anim-next { animation: slideInRight 180ms ease-out; }
+    .anim-prev { animation: slideInLeft 180ms ease-out; }
+    .anim-swap { animation: swapPulse 220ms ease-out; }
+
+    /* IG actions + dots */
+    .ig-bar {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      padding: 9px 12px 6px;
+      gap: 6px;
+    }
+
+    .ig-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .ig-bar-right {
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .ig-action-icon {
+      color: var(--foreground);
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 6px;
+      transition: transform 120ms ease, color 120ms ease;
+    }
+
+    .ig-action-icon:hover {
+      transform: scale(1.08);
+    }
+
+    .ig-action-icon.liked {
+      color: #ef4444;
+    }
+
+    .dots {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      flex-wrap: nowrap;
+      max-width: 190px;
+      overflow: hidden;
+    }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--border);
+      transition: background 140ms ease, transform 140ms ease, width 140ms ease;
+      flex-shrink: 0;
+    }
+
+    .dot.active {
+      background: var(--primary);
+      width: 14px;
+    }
+
+    .dot.swap-source {
+      background: var(--warning);
+    }
+
+    /* Caption editor */
+    .ig-caption-wrap {
+      padding: 4px 12px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .caption-input {
+      width: 100%;
+      min-height: 68px;
+      resize: vertical;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+      background: var(--content, var(--background));
+      color: var(--foreground);
+      font-size: 13px;
+      line-height: 1.45;
+      outline: none;
+    }
+
+    .caption-input:focus {
+      border-color: var(--primary);
+    }
+
+    .caption-stats {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 10px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .caption-stats .warn { color: var(--warning); font-weight: 600; }
+    .caption-stats .err { color: var(--error); font-weight: 600; }
+
+    /* Right panel stack */
+    .panel-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 12px;
+    }
+
+    .panel-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .panel-sub {
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+
+    /* Quick swap bar */
+    .swap-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: var(--content, var(--background));
+      border: 1px solid var(--border);
+    }
+
+    .swap-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+    }
+
+    .select-input {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--foreground);
+      font-variant-numeric: tabular-nums;
+      outline: none;
+    }
+
+    .select-input:focus {
+      border-color: var(--primary);
+    }
+
+    .swap-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--warning) 14%, var(--card));
+      border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--foreground);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Slide grid & filmstrip */
+    .slides-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(106px, 1fr));
+      gap: 10px;
+    }
+
+    .slides-grid.strip-mode {
+      display: flex;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      gap: 10px;
+      scroll-snap-type: x proximity;
+    }
+
+    .slides-grid.strip-mode .slide-tile,
+    .slides-grid.strip-mode .add-tile {
+      flex: 0 0 116px;
+      scroll-snap-align: start;
+    }
+
+    .slide-tile {
+      position: relative;
+      border-radius: 11px;
+      border: 2px solid var(--border);
+      background: var(--content, var(--background));
+      overflow: hidden;
+      cursor: grab;
+      transition: transform 120ms ease, border-color 120ms ease, box-shadow 120ms ease, opacity 120ms ease;
+      display: flex;
+      flex-direction: column;
+      user-select: none;
+    }
+
+    .slide-tile:hover {
+      border-color: var(--muted-foreground);
+    }
+
+    .slide-tile.active {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 22%, transparent);
+    }
+
+    .slide-tile.swap-selected {
+      border-color: var(--warning);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--warning) 30%, transparent);
+    }
+
+    .slide-tile.dragging {
+      opacity: 0.45;
+      transform: scale(0.96);
+    }
+
+    .slide-tile.drag-target {
+      border-color: var(--primary);
+      border-style: dashed;
+      transform: scale(1.03);
+    }
+
+    .thumb-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 5;
+      background: var(--content, var(--background));
+      overflow: hidden;
+    }
+
+    .thumb-wrap.ratio-191 { aspect-ratio: 1.91 / 1; }
+    .thumb-wrap.ratio-1x1 { aspect-ratio: 1 / 1; }
+
+    .thumb-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .tile-badge {
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      background: rgba(15, 15, 18, 0.76);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.3;
+    }
+
+    .tile-badge.cover-slide {
+      background: var(--primary);
+      color: var(--primary-foreground);
+    }
+
+    .tile-mismatch {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--warning);
+      border: 1.5px solid #fff;
+    }
+
+    .tile-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 4px;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      gap: 2px;
+    }
+
+    .tile-btn {
+      width: 24px;
+      height: 22px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted-foreground);
+      font-size: 12px;
+      transition: background 100ms ease, color 100ms ease;
+    }
+
+    .tile-btn:hover:not(:disabled) {
+      background: var(--content, var(--background));
+      color: var(--foreground);
+    }
+
+    .tile-btn.del:hover:not(:disabled) {
+      color: var(--error);
+    }
+
+    .tile-btn.swap-on {
+      background: color-mix(in srgb, var(--warning) 20%, transparent);
+      color: var(--foreground);
+    }
+
+    .add-tile {
+      border: 1.5px dashed var(--border);
+      border-radius: 11px;
+      min-height: 120px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      color: var(--muted-foreground);
+      font-size: 12px;
+      font-weight: 600;
+      transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+    }
+
+    .add-tile:hover {
+      border-color: var(--primary);
+      color: var(--foreground);
+      background: var(--content, var(--background));
+    }
+
+    /* Framing controls */
+    .framing-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      align-items: center;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .control-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted-foreground);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    .footer-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 12px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .footer-left, .footer-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .link-btn {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--link, var(--primary));
+      text-decoration: none;
+    }
+
+    .link-btn:hover {
+      text-decoration: underline;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: var(--foreground);
+      color: var(--background);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 160ms ease, transform 160ms ease;
+      z-index: 50;
+      white-space: nowrap;
+      max-width: calc(100vw - 32px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      border: 0;
+    }
+
+    @media (max-width: 600px) {
+      .app-shell {
+        padding: 10px 10px 24px;
+      }
+      .topbar {
+        padding: 10px;
+      }
+      .slides-grid {
+        grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+  <input id="fileInput" type="file" accept="image/*" multiple class="sr-only" />
+
+  <div class="app-shell">
+    <!-- Top bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="14" height="16" rx="2.5"></rect>
+            <path d="M19 6.5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">Karuzela IG</h1>
+          <div class="brand-meta">
+            <span id="engineBadge" class="badge badge-ok">Rust · WASM</span>
+            <span id="countBadge" class="badge">0 / 20 zdjęć</span>
+            <span id="saveBadge" class="badge hidden" title="Automatyczny zapis w przeglądarce (IndexedDB)">Zapisano</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="segmented" role="group" aria-label="Format Instagrama">
+          <button id="ratio4x5" class="seg-btn" type="button" aria-pressed="true" title="Pionowy 4:5 (1080×1350 px)">4:5</button>
+          <button id="ratio191" class="seg-btn" type="button" aria-pressed="false" title="Poziomy 1.91:1 (1080×566 px)">1.91:1</button>
+          <button id="ratio1x1" class="seg-btn" type="button" aria-pressed="false" title="Kwadrat 1:1 (1080×1080 px)">1:1</button>
+        </div>
+
+        <button id="undoBtn" class="icon-btn" type="button" title="Cofnij (Ctrl+Z)" aria-label="Cofnij" disabled>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 14 4 9l5-5"></path>
+            <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
+          </svg>
+        </button>
+
+        <button id="redoBtn" class="icon-btn" type="button" title="Ponów (Ctrl+Shift+Z)" aria-label="Ponów" disabled>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m15 14 5-5-5-5"></path>
+            <path d="M4 20v-7a4 4 0 0 1 4-4h12"></path>
+          </svg>
+        </button>
+
+        <button id="addBtn" class="btn btn-primary" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <path d="M12 5v14M5 12h14"></path>
+          </svg>
+          Dodaj zdjęcia
+        </button>
+      </div>
+    </header>
+
+    <!-- Main workspace -->
+    <main class="workspace">
+      <!-- Left: Instagram Carousel Preview -->
+      <section class="ig-card" aria-label="Podgląd posta na Instagramie">
+        <div class="ig-header">
+          <div class="ig-author">
+            <div class="ig-avatar" aria-hidden="true">
+              <div id="avatarLetter" class="ig-avatar-inner">T</div>
+            </div>
+            <div class="ig-author-inputs">
+              <input id="handleInput" class="ig-inline-input ig-handle-input" type="text" value="twoj_profil" aria-label="Nazwa profilu" maxlength="30" />
+              <input id="locationInput" class="ig-inline-input ig-loc-input" type="text" value="Warszawa, Polska" aria-label="Lokalizacja" maxlength="40" />
+            </div>
+          </div>
+          <span id="formatDimBadge" class="badge">1080×1350</span>
+        </div>
+
+        <div id="stageWrap" class="ig-stage-wrap ratio-4x5">
+          <canvas id="previewCanvas"></canvas>
+
+          <div id="emptyDrop" class="empty-drop">
+            <div class="empty-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <path d="m21 15-5-5L5 21"></path>
+              </svg>
+            </div>
+            <h2 class="empty-title">Upuść zdjęcia do karuzeli</h2>
+            <p class="empty-desc">Obsługuje do 20 zdjęć w formacie 4:5 (pionowym), 1.91:1 (poziomym) lub 1:1. Wszystko działa w przeglądarce.</p>
+            <div class="empty-actions">
+              <button id="emptyAddBtn" class="btn btn-primary" type="button">Wybierz zdjęcia</button>
+              <button id="demoBtn" class="btn" type="button">Załaduj przykład (5 zdjęć)</button>
+            </div>
+          </div>
+
+          <span id="stageRatioPill" class="stage-ratio-pill hidden">4:5</span>
+          <span id="stageCounter" class="stage-counter hidden">1 / 1</span>
+          <span id="stageHint" class="stage-hint">Przeciągnij zdjęcie, aby przesunąć kadr</span>
+
+          <button id="prevBtn" class="carousel-arrow prev" type="button" aria-label="Poprzednie zdjęcie" disabled>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m15 18-6-6 6-6"></path>
+            </svg>
+          </button>
+          <button id="nextBtn" class="carousel-arrow next" type="button" aria-label="Następne zdjęcie" disabled>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m9 18 6-6-6-6"></path>
+            </svg>
+          </button>
+        </div>
+
+        <div class="ig-bar">
+          <div class="ig-bar-left">
+            <button id="likeBtn" class="ig-action-icon" type="button" aria-label="Polub podgląd" aria-pressed="false">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path>
+              </svg>
+            </button>
+            <span class="ig-action-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path>
+              </svg>
+            </span>
+            <span class="ig-action-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="22" y1="2" x2="11" y2="13"></line>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+              </svg>
+            </span>
+          </div>
+
+          <div id="dotsBar" class="dots" role="tablist" aria-label="Nawigacja po slajdach"></div>
+
+          <div class="ig-bar-right">
+            <span class="ig-action-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"></path>
+              </svg>
+            </span>
+          </div>
+        </div>
+
+        <div class="ig-caption-wrap">
+          <textarea id="captionInput" class="caption-input" placeholder="Wpisz opis posta (np. #fotografia #karuzela @profil)..." aria-label="Opis posta na Instagramie"></textarea>
+          <div id="captionStats" class="caption-stats">
+            <span id="charStat">0 / 2200 znaków</span>
+            <span id="tagStat"># 0 / 30</span>
+            <span id="mentionStat">@ 0</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Order, Swap & Crop Controls -->
+      <div class="panel-stack">
+        <section class="panel" aria-label="Kolejność i zamiana zdjęć">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Kolejność zdjęć</h2>
+              <span class="panel-sub">Przeciągaj kafelki lub zamień np. 1. z 3. jednym kliknięciem.</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button id="swapModeBtn" class="btn btn-sm" type="button" aria-pressed="false" disabled>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m16 3 4 4-4 4"></path>
+                  <path d="M20 7H4"></path>
+                  <path d="m8 21-4-4 4-4"></path>
+                  <path d="M4 17h16"></path>
+                </svg>
+                Tryb zamiany
+              </button>
+              <div class="segmented" role="group" aria-label="Widok miniatur">
+                <button id="viewGridBtn" class="seg-btn" type="button" aria-pressed="true">Siatka</button>
+                <button id="viewStripBtn" class="seg-btn" type="button" aria-pressed="false">Pasek</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick 1 <-> 3 Swap Bar -->
+          <div class="swap-bar">
+            <span class="swap-label">Szybka zamiana:</span>
+            <select id="swapASelect" class="select-input" aria-label="Pierwszy slajd do zamiany" disabled>
+              <option value="0">#1</option>
+            </select>
+            <span style="color:var(--muted-foreground);font-weight:700;" aria-hidden="true">⇄</span>
+            <select id="swapBSelect" class="select-input" aria-label="Drugi slajd do zamiany" disabled>
+              <option value="0">#1</option>
+            </select>
+            <button id="swapApplyBtn" class="btn btn-sm btn-primary" type="button" disabled>Zamień</button>
+          </div>
+
+          <div id="swapBanner" class="swap-banner hidden">
+            <span id="swapBannerText">Wybierz drugie zdjęcie, aby zamienić miejsca.</span>
+            <button id="cancelSwapBtn" class="link-btn" type="button">Anuluj</button>
+          </div>
+
+          <div id="slidesContainer" class="slides-grid"></div>
+
+          <div class="footer-actions">
+            <div class="footer-left">
+              <button id="demoBtnSecondary" class="btn btn-sm" type="button">Przykładowe 5 zdjęć</button>
+              <button id="clearAllBtn" class="btn btn-sm btn-danger" type="button" disabled>Wyczyść wszystkie</button>
+            </div>
+            <div class="footer-right">
+              <button id="exportOneBtn" class="btn btn-sm" type="button" disabled>Pobierz aktywny</button>
+              <button id="exportAllBtn" class="btn btn-sm btn-primary" type="button" disabled>Eksportuj karuzelę</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Framing Panel -->
+        <section id="framingPanel" class="panel" aria-label="Kadrowanie aktywnego slajdu">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">
+                Kadrowanie
+                <span id="framingSlideLabel" class="badge">brak slajdu</span>
+              </h2>
+              <span id="slideInfoMeta" class="panel-sub">Dodaj zdjęcie, aby dopasować wypełnienie i powiększenie.</span>
+            </div>
+            <button id="applyFitAllBtn" class="link-btn" type="button" disabled>Zastosuj tryb do wszystkich</button>
+          </div>
+
+          <div class="framing-grid">
+            <div class="control-group">
+              <span class="control-label">Tryb dopasowania</span>
+              <div class="segmented" style="width:fit-content;">
+                <button id="fitCoverBtn" class="seg-btn" type="button" aria-pressed="true" disabled>Wypełnij</button>
+                <button id="fitContainBtn" class="seg-btn" type="button" aria-pressed="false" disabled>Dopasuj</button>
+              </div>
+            </div>
+
+            <div class="control-group" id="zoomGroup">
+              <label class="control-label" for="zoomSlider">
+                <span>Powiększenie</span>
+                <span id="zoomReadout">1.0×</span>
+              </label>
+              <input id="zoomSlider" type="range" min="1" max="3" step="0.05" value="1" disabled />
+            </div>
+
+            <div class="control-group hidden" id="bgGroup">
+              <span class="control-label">Tło dla trybu Dopasuj</span>
+              <div class="segmented" style="width:fit-content;">
+                <button id="bgBlurBtn" class="seg-btn" type="button" aria-pressed="true">Rozmyte</button>
+                <button id="bgWhiteBtn" class="seg-btn" type="button" aria-pressed="false">Białe</button>
+                <button id="bgBlackBtn" class="seg-btn" type="button" aria-pressed="false">Czarne</button>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <span class="panel-sub">Podpowiedź: w trybie „Wypełnij” możesz przeciągać obraz bezpośrednio na podglądzie.</span>
+            <button id="resetCropBtn" class="btn btn-sm" type="button" disabled>Resetuj kadr</button>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      const WASM_BASE64 = "AGFzbQEAAAABmwEWYAJ/fwBgA39/fwF/YAJ/fwF/YAR/f39/AGADf39/AGABfwBgAABgAX8Bf2AFf39/fX0AYAR/f31/AX9gBX9/fX1/AX9gBH9/f38Bf2AGf39/f39/AGAFf39/f38AYAABf2ADf319AX9gAX8BfWAEf319fwF/YAN/fX8Bf2AIf39/f39/f38AYAZ/f39/f38Bf2AFf39/f38BfwOsAaoBAwQFAwUABgUDBwMBBQEDAwIBCAIFBQEBAgkKAgICBAcHAAAABwUFAAsFBwMDAAQMBQ0NBAQFAQcCBw4ODgYPAA4ODg4ODg4HEBAHBwcHEAYCDgcHBwcCERIHAg4CBAsCBgwFBQUFBQUNDA0AAAICBwYEBQsAAAUCAAAABwAAAgAAAAICAgEAAAABAgQLAAAGBAQTBAILBAQEFAIVAQECBQQCAgIDBQcHAgEEBQFwARYWBQMBABEGCQF/AUGAgMAACwfXBCcGbWVtb3J5AgAJYWRkX3NsaWRlADYLYWxsb2NfYnl0ZXMANw9hbmFseXplX2NhcHRpb24AOBBhcHBseV9maXRfdG9fYWxsADkIY2FuX3JlZG8AOghjYW5fdW5kbwA7CWNsZWFyX2FsbAA8DWNsZWFyX2hpc3RvcnkAPQxjb21wdXRlX2Nyb3AAPgpmcmVlX2J5dGVzAD8QZ2V0X2FjdGl2ZV9pbmRleABAEGdldF9hc3BlY3RfcmF0aW8AQRFnZXRfZXhwb3J0X2hlaWdodABCEGdldF9leHBvcnRfd2lkdGgAQwdnZXRfbGVuAEQOZ2V0X21heF9zbGlkZXMARQ1nZXRfb3JkZXJfcHRyAEYNZ2V0X3NsaWRlX2ZpdABHEWdldF9zbGlkZV9mb2NhbF94AEgRZ2V0X3NsaWRlX2ZvY2FsX3kASRBnZXRfc2xpZGVfaGVpZ2h0AEoMZ2V0X3NsaWRlX2lkAEsSZ2V0X3NsaWRlX21pc21hdGNoAEwPZ2V0X3NsaWRlX3dpZHRoAE0OZ2V0X3NsaWRlX3pvb20ATgRpbml0AE8KbW92ZV9zbGlkZQBQBHJlZG8AUQxyZW1vdmVfc2xpZGUAUhNyZXNldF9zbGlkZV9mcmFtaW5nAFMKc2V0X2FjdGl2ZQBUEHNldF9hc3BlY3RfcmF0aW8AVQ1zZXRfc2xpZGVfZml0AFYPc2V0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EJ+AgIAAIgtBf0YNAAJAIAsQiYCAgAANACALQS5GDQAgC0HfAEcNAQsgDEEBaiEMDAALCyAAIAY2AgwgACAMNgIIIAAgDTYCBCAAIAU2AgAgACANQR5LNgIYIAAgBUH9AEs2AhQgACAFQZgRSzYCECADQdAAaiSAgICAAAtFAQJ/I4CAgIAAQRBrIgEkgICAgAAgAUEIaiAAEIWAgIAAIAEoAgghACABKAIMIQIgAUEQaiSAgICAACACQX8gAEEBcRsLnwEBBH8jgICAgABBMGsiASSAgICAAEEAIQICQCAAKAIkIgNFDQAgACADQX9qIgM2AiQgACgCICADQRRsaiIDKAIAIgRBf0YNACABIAQ2AgggASADKQIENwIMIAEgAykCDDcCFCABQRxqIAAQoYCAgAAgAEEQaiABQRxqEKKAgIAAIAAgAUEIahCjgICAAEEBIQILIAFBMGokgICAgAAgAgsmACAAQQRqIAFBBGoQp4CAgAAgACABKAIoNgIQIAAgASgCADYCAAtRAQF/AkAgACgCCCICIAAoAgBHDQAgABCwgICAAAsgACACQQFqNgIIIAAoAgQgAkEUbGoiACABKQIANwIAIAAgASkCCDcCCCAAIAEoAhA2AhALTQECfyAAQQRqEKaAgIAAIAAgASkCBDcCBCAAIAEoAgwiAjYCDCAAIAEoAgA2AgAgACABKAIQIgEgAkF/aiIDIAEgA0kbQQAgAhs2AigLnwEBBH8jgICAgABBMGsiASSAgICAAEEAIQICQCAAKAIYIgNFDQAgACADQX9qIgM2AhggACgCFCADQRRsaiIDKAIAIgRBf0YNACABIAQ2AgggASADKQIENwIMIAEgAykCDDcCFCABQRxqIAAQoYCAgAAgAEEcaiABQRxqEKKAgIAAIAAgAUEIahCjgICAAEEBIQILIAFBMGokgICAgAAgAguIAQECfyAAQQA2AiggAEEANgIMIABBADYCACAAQRBqEJWAgIAAIABBHGoQlYCAgAAgAEEsakEAQdAA/AsAIABB/ABqIQFBACECAkADQCACQSBGDQEgASACakEANgIAIAJBBGohAgwACwsgAEEANgK0ASAAQgA3AqwBIABCADcCpAEgAEIANwKcAQsOACAAQQRBHBCugICAAAuGAQEEfyOAgICAAEEQayICJICAgIAAIAEoAgQhAyAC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QRRqIAL8CgAACyABIANBf2o2AggPCyAAQX82AgALDgAgAEEBQQEQroCAgAALWAECfyOAgICAAEEQayIDJICAgIAAEIaAgIAAIANBCGpBzKjAgAAQrYCAgAAgAygCDCIEQQRqIAAgASACEKiAgIAAIQIgBEEAOgAAIANBEGokgICAgAAgAgtCAQF/I4CAgIAAQRBrIgEkgICAgAAgAUEIaiAAQQEgAEEBSxtBAUEBEIiAgIAAIAEoAgwhACABQRBqJICAgIAAIAALzwEBBH8jgICAgABBMGsiAiSAgICAABCGgICAACACQQhqQcyowIAAEK2AgIAAQQEhAyACKAIMIQQCQAJAIAANAEEAIQUMAQtBACEFIAFFDQAgAkEUaiAAIAEQl4GAgABBASACKAIYIAIoAhQiABshA0EAIAIoAhwgABshBQsgAkEUaiADIAUQnoCAgAAgBCACKAIsNgK4ASAEIAIpAiQ3ArABIAQgAikCHDcCqAEgBCACKQIUNwKgASAEQQA6AAAgAkEwaiSAgICAACAEQaABagtUAQJ/I4CAgIAAQRBrIgEkgICAgAAQhoCAgAAgAUEIakHMqMCAABCtgICAACABKAIMIgJBBGogABCbgICAACEAIAJBADoAACABQRBqJICAgIAAIAALTwECfyOAgICAAEEQayIAJICAgIAAEIaAgIAAIABBCGpBzKjAgAAQrYCAgAAgACgCDCIBQQA6AAAgASgCKCEBIABBEGokgICAgAAgAUEARwtPAQJ/I4CAgIAAQRBrIgAkgICAgAAQhoCAgAAgAEEIakHMqMCAABCtgICAACAAKAIMIgFBADoAACABKAIcIQEgAEEQaiSAgICAACABQQBHC1IBA38jgICAgABBEGsiACSAgICAABCGgICAACAAQQhqQcyowIAAEK2AgIAAIAAoAgwiAUEEahCqgICAACECIAFBADoAACAAQRBqJICAgIAAIAILTgECfyOAgICAAEEQayIAJICAgIAAEIaAgIAAIABBCGpBzKjAgAAQrYCAgAAgACgCDCIBQQRqEJSAgIAAIAFBADoAACAAQRBqJICAgIAAC7ABAgJ/A34jgICAgABBMGsiAySAgICAABCGgICAACADQcyowIAAEK2AgIAAIANBDGogAygCBCIEQQRqIAAgASACEJKAgIAAAkACQCADKAIMQQFHDQAgAykCECEFIAMpAhghBiADKQIgIQcgBCADKQIoNwKYASAEIAc3ApABIAQgBjcCiAEgBCAFNwKAASAEQYABaiEADAELQQAhAAsgBEEAOgAAIANBMGokgICAgAAgAAtQAQF/I4CAgIAAQRBrIgIkgICAgAACQCAARQ0AIAJBADYCDCACIAA2AgggAiABQQEgAUEBSxs2AgQgAkEEahC1gICAAAsgAkEQaiSAgICAAAtMAQJ/I4CAgIAAQRBrIgAkgICAgAAQhoCAgAAgAEEIakHMqMCAABCtgICAACAAKAIMIgFBADoAACABKAIsIQEgAEEQaiSAgICAACABC0wBAn8jgICAgABBEGsiACSAgICAABCGgICAACAAQQhqQcyowIAAEK2AgIAAIAAoAgwiAUEAOgAAIAEoAgQhASAAQRBqJICAgIAAIAELVgECfyOAgICAAEEQayIAJICAgIAAEIaAgIAAIABBCGpBzKjAgAAQrYCAgAAgACgCDCIBQQA6AAAgASgCBEEBdC8B0InAgAAhASAAQRBqJICAgIAAIAELRAEBfyOAgICAAEEQayIAJICAgIAAEIaAgIAAIABBCGpBzKjAgAAQrYCAgAAgACgCDEEAOgAAIABBEGokgICAgABBuAgLTAECfyOAgICAAEEQayIAJICAgIAAEIaAgIAAIABBCGpBzKjAgAAQrYCAgAAgACgCDCIBQQA6AAAgASgCECEBIABBEGokgICAgAAgAQsEAEEUC7QBAQZ/I4CAgIAAQRBrIgAkgICAgAAQhoCAgAAgAEEIakHMqMCAABCtgICAAEEwIQEgACgCDCICQTBqIgNBAEHQAPwLACACKAIQQRxsIQQgAigCDCEFAkADQCAERQ0BAkAgAUGAAUYNACACIAFqIAUoAgQ2AgAgAUEEaiEBIARBZGohBCAFQRxqIQUMAQsLQRRBFEG0icCAABCYgYCAAAALIAJBADoAACAAQRBqJICAgIAAIAMLZgEDfyOAgICAAEEQayIBJICAgIAAEIaAgIAAIAFBCGpBzKjAgAAQrYCAgABBACECAkAgACABKAIMIgMoAhBPDQAgAygCDCAAQRxsaigCACECCyADQQA6AAAgAUEQaiSAgICAACACC20DAX8BfQF/I4CAgIAAQRBrIgEkgICAgAAQhoCAgAAgAUEIakHMqMCAABCtgICAAEMAAAA/IQICQCAAIAEoAgwiAygCEE8NACADKAIMIABBHGxqKgIQIQILIANBADoAACABQRBqJICAgIAAIAILbQMBfwF9AX8jgICAgABBEGsiASSAgICAABCGgICAACABQQhqQcyowIAAEK2AgIAAQwAAAD8hAgJAIAAgASgCDCIDKAIQTw0AIAMoAgwgAEEcbGoqAhQhAgsgA0EAOgAAIAFBEGokgICAgAAgAgtmAQN/I4CAgIAAQRBrIgEkgICAgAAQhoCAgAAgAUEIakHMqMCAABCtgICAAEEAIQICQCAAIAEoAgwiAygCEE8NACADKAIMIABBHGxqKAIMIQILIANBADoAACABQRBqJICAgIAAIAILZgEDfyOAgICAAEEQayIBJICAgIAAEIaAgIAAIAFBCGpBzKjAgAAQrYCAgABBACECAkAgACABKAIMIgMoAhBPDQAgAygCDCAAQRxsaigCBCECCyADQQA6AAAgAUEQaiSAgICAACACC1QBAn8jgICAgABBEGsiASSAgICAABCGgICAACABQQhqQcyowIAAEK2AgIAAIAEoAgwiAkEEaiAAEJiAgIAAIQAgAkEAOgAAIAFBEGokgICAgAAgAAtmAQN/I4CAgIAAQRBrIgEkgICAgAAQhoCAgAAgAUEIakHMqMCAABCtgICAAEEAIQICQCAAIAEoAgwiAygCEE8NACADKAIMIABBHGxqKAIIIQILIANBADoAACABQRBqJICAgIAAIAILbQMBfwF9AX8jgICAgABBEGsiASSAgICAABCGgICAACABQQhqQcyowIAAEK2AgIAAQwAAgD8hAgJAIAAgASgCDCIDKAIQTw0AIAMoAgwgAEEcbGoqAhghAgsgA0EAOgAAIAFBEGokgICAgAAgAgtOAQJ/I4CAgIAAQRBrIgAkgICAgAAQhoCAgAAgAEEIakHMqMCAABCtgICAACAAKAIMIgFBBGoQpYCAgAAgAUEAOgAAIABBEGokgICAgAALVgECfyOAgICAAEEQayICJICAgIAAEIaAgIAAIAJBCGpBzKjAgAAQrYCAgAAgAigCDCIDQQRqIAAgARCLgICAACEBIANBADoAACACQRBqJICAgIAAIAELUgEDfyOAgICAAEEQayIAJICAgIAAEIaAgIAAIABBCGpBzKjAgAAQrYCAgAAgACgCDCIBQQRqEKCAgIAAIQIgAUEAOgAAIABBEGokgICAgAAgAgtUAQJ/I4CAgIAAQRBrIgEkgICAgAAQhoCAgAAgAUEIakHMqMCAABCtgICAACABKAIMIgJBBGogABCTgICAACEAIAJBADoAACABQRBqJICAgIAAIAALVAECfyOAgICAAEEQayIBJICAgIAAEIaAgIAAIAFBCGpBzKjAgAAQrYCAgAAgASgCDCICQQRqIAAQnYCAgAAhACACQQA6AAAgAUEQaiSAgICAACAAC3MBBH8jgICAgABBEGsiASSAgICAABCGgICAACABQQhqQcyowIAAEK2AgIAAAkACQAJAIAEoAgwiAigCECIDDQBBACEADAELQX8hBCAAIANPDQELIAIgADYCLCAAIQQLIAJBADoAACABQRBqJICAgIAAIAQLVAECfyOAgICAAEEQayIBJICAgIAAEIaAgIAAIAFBCGpBzKjAgAAQrYCAgAAgASgCDCICQQRqIAAQnICAgAAhACACQQA6AAAgAUEQaiSAgICAACAAC1YBAn8jgICAgABBEGsiAiSAgICAABCGgICAACACQQhqQcyowIAAEK2AgIAAIAIoAgwiA0EEaiAAIAEQloCAgAAhASADQQA6AAAgAkEQaiSAgICAACABC10BAn8jgICAgABBEGsiBCSAgICAABCGgICAACAEQQhqQcyowIAAEK2AgIAAIAQoAgwiBUEEaiAAIAEgAiADQQBHEJqAgIAAIQMgBUEAOgAAIARBEGokgICAgAAgAwtbAQJ/I4CAgIAAQRBrIgMkgICAgAAQhoCAgAAgA0EIakHMqMCAABCtgICAACADKAIMIgRBBGogACABIAJBAEcQmYCAgAAhAiAEQQA6AAAgA0EQaiSAgICAACACC1QBAn8jgICAgABBEGsiASSAgICAABCGgICAACABQQhqQcyowIAAEK2AgIAAIAEoAgwiAkEEaiAAEJCAgIAAIQAgAkEAOgAAIAFBEGokgICAgAAgAAtWAQJ/I4CAgIAAQRBrIgIkgICAgAAQhoCAgAAgAkEIakHMqMCAABCtgICAACACKAIMIgNBBGogACABEJGAgIAAIQEgA0EAOgAAIAJBEGokgICAgAAgAQtSAQN/I4CAgIAAQRBrIgAkgICAgAAQhoCAgAAgAEEIakHMqMCAABCtgICAACAAKAIMIgFBBGoQpICAgAAhAiABQQA6AAAgAEEQaiSAgICAACACCw0AIAAgARDtgICAAA8LDwAgACABIAIQ8YCAgAAPCxEAIAAgASACIAMQ84CAgAAPCw0AIAAgARD3gICAAA8LAwAPC0gBAX8jgICAgABBEGsiBiSAgICAACAGIAI2AgwgBiABNgIIIAAgBkEIakHYicCAACAGQQxqQdiJwIAAIAMgBCAFEJKBgIAAAAsgAQF/AkAgACgCACIBRQ0AIAAoAgQgAUEBEN2AgIAACwsiAQF/AkAgACgCACIBQQFIDQAgACgCBCABQQEQ3YCAgAALCwsAIAAQ5YCAgAAACywAIAAoAgAgACgCBEEAKAKUqsCAACIAQYGAgIAAIAAbEYCAgIAAgICAgAAACwsAIAAQ54CAgAAAC5YBAQN/I4CAgIAAQRBrIgEkgICAgAACQCAAKAIAIgIoAgQiA0EBcUUNACACKAIAIQIgASADQQF2NgIEIAEgAjYCACABQYCKwIAAIAAoAgQgACgCCCIALQAIIAAtAAkQ6oCAgAAACyABQX82AgAgASAANgIMIAFBnIrAgAAgACgCBCAAKAIIIgAtAAggAC0ACRDqgICAAAALrQEBAn8jgICAgABBEGsiBSSAgICAAAJAIAIgAWoiASACTw0AQQBBABCNgYCAAAALIAVBBGogACgCACICIAAoAgRBCEEEIARBAUYbIgYgAkEBdCICIAEgAiABSxsiAiAGIAJLGyICIAMgBBDpgICAAAJAIAUoAgRBAUcNACAFKAIIIAUoAgwQjYGAgAAACyAFKAIIIQQgACACNgIAIAAgBDYCBCAFQRBqJICAgIAAC7YBAgJ/AX5BASEGQQQhBwJAAkAgBa0gA61+IghCIIinRQ0AQQAhAwwBCwJAIAinIgNBgICAgHggBGtNDQBBACEDDAELAkACQAJAAkAgAUUNACACIAUgAWwgBCADEN6AgIAAIQcMAQsCQCADDQAgBCEHDAILEOCAgIAAIAMgBBDcgICAACEHCyAHDQAgACAENgIEDAELIAAgBzYCBEEAIQYLQQghBwsgACAHaiADNgIAIAAgBjYCAAvVAgEDfyOAgICAAEEgayIFJICAgIAAAkACQAJAAkACQAJAAkACQEEBEPuAgIAAQf8BcQ4DBAEAAQtBACgCmKrAgAAiBkF/TA0DIAZBAWoiByAGSA0EQQAgBzYCmKrAgABBACgCnKrAgAANAUEAIAdBf2o2ApiqwIAADAILIAUgACABKAIYEYCAgIAAgICAgAAACyAFQQhqIAAgASgCFBGAgICAAICAgIAAIAUgBDoAHSAFIAM6ABwgBSACNgIYIAUgBSkDCDcCEEEAKAKcqsCAACAFQRBqQQAoAqCqwIAAKAIUEYCAgIAAgICAgABBAEEAKAKYqsCAACIFQX9qNgKYqsCAACAFQQBMDQMLQQBBADoAkKrAgAAgAw0DCwALQeiLwIAAQRxBhIzAgAAQoIGAgAAAC0G0jMCAAEHNAEHcjMCAABCWgYCAAAALIAAgARDsgICAAAALDQBBAEEBOgCoqsCAAAsOACAAIAEQioGAgAAaAAsfAAJAIAFBCUkNACABIAAQ7oCAgAAPCyAAEO+AgIAAC5MDAQV/QQAhAgJAIAFBUEEAKALEqMCAAGtBd3FBfWoiA0FAIANBQEkbIABBECAAQRBLGyIAa08NACAAQRAgAUELakF4cSABQQtJGyIDakEMahDvgICAACIBRQ0AIAFBeGohAgJAAkAgAEF/aiIEIAFxDQAgAiEADAELIAFBfGoiBSgCACIGQXhxIAQgAWpBACAAa3FBeGoiAUEAIAAgASACa0EQSxtqIgAgAmsiAWshBAJAIAZBA3FFDQAgACAEIAAoAgRBAXFyQQJyNgIEIAAgBGoiBCAEKAIEQQFyNgIEIAUgASAFKAIAQQFxckECcjYCACACIAFqIgQgBCgCBEEBcjYCBCACIAEQ9YCAgAAMAQsgAigCACECIAAgBDYCBCAAIAIgAWo2AgALAkAgACgCBCIBQQNxRQ0AIAFBeHEiAiADQRBqTQ0AIAAgAyABQQFxckECcjYCBCAAIANqIgEgAiADayIDQQNyNgIEIAAgAmoiAiACKAIEQQFyNgIEIAEgAxD1gICAAAsgAEEIaiECCyACC50oAgl/AX4jgICAgABBEGsiASSAgICAAAJAAkACQAJAIABB9QFJDQBBACECIABBUEEAKALEqMCAAGtBd3FBfWoiA0FAIANBQEkbTw0DIABBC2oiAkF4cSEDQQAoApyowIAAIgRFDQJBHyEFIABB9f//B08NASADQSYgAkEIdmciAGt2QQFxIABBAXRrQT5qIQUMAQsCQAJAAkACQAJAAkBBACgCmKjAgAAiBkEQIABBC2pB+ANxIABBC0kbIgNBA3YiAnYiAEEDcUUNACAAQX9zQQFxIAJqIgdBA3QiAEGQpsCAAGoiAiAAQZimwIAAaigCACIDKAIIIghGDQEgCCACNgIMIAIgCDYCCAwCCyADQQAoAqCowIAATQ0GAkAgAA0AQQAoApyowIAAIgBFDQcgAGhBAnRBgKXAgABqKAIAIggoAgRBeHEgA2shAiAIIQYCQANAAkAgCCgCECIADQAgCCgCFCIARQ0CCyAAKAIEQXhxIANrIgggAiAIIAJJIggbIQIgACAGIAgbIQYgACEIDAALCyAGKAIYIQUCQAJAAkAgBigCDCIAIAZHDQAgBkEUQRAgBigCFCIAG2ooAgAiCA0BQQAhAAwCCyAGKAIIIgggADYCDCAAIAg2AggMAQsgBkEUaiAGQRBqIAAbIQcDQCAHIQkgCCIAQRRqIABBEGogACgCFCIIGyEHIABBFEEQIAgbaigCACIIDQALIAlBADYCAAsgBUUNBQJAAkAgBiAGKAIcQQJ0QYClwIAAaiIIKAIARg0AAkAgBSgCECAGRg0AIAUgADYCFCAADQIMCAsgBSAANgIQIAANAQwHCyAIIAA2AgAgAEUNBQsgACAFNgIYAkAgBigCECIIRQ0AIAAgCDYCECAIIAA2AhgLIAYoAhQiCEUNBSAAIAg2AhQgCCAANgIYDAULAkACQCAAIAJ0QQIgAnQiAEEAIABrcnFoIglBA3QiAkGQpsCAAGoiCCACQZimwIAAaigCACIAKAIIIgdGDQAgByAINgIMIAggBzYCCAwBC0EAIAZBfiAJd3E2ApiowIAACyAAIANBA3I2AgQgACACaiACIANrIgg2AgAgACADaiIGIAhBAXI2AgRBACgCoKjAgAAiA0UNAkEAKAKoqMCAACECAkACQEEAKAKYqMCAACIHQQEgA0EDdnQiCXENAEEAIAcgCXI2ApiowIAAIANBeHFBkKbAgABqIgMhBwwBCyADQXhxIgNBkKbAgABqIQcgA0GYpsCAAGooAgAhAwsgByACNgIIIAMgAjYCDCACIAc2AgwgAiADNgIIDAILQQAgBkF+IAd3cTYCmKjAgAALIANBCGohAiADIABBA3I2AgQgAyAAaiIAIAAoAgRBAXI2AgQMBQsgAEEIaiECQQAgBjYCqKjAgABBACAINgKgqMCAAAwEC0EAQQAoApyowIAAQX4gBigCHHdxNgKcqMCAAAsCQAJAAkAgAkEQSQ0AIAYgA0EDcjYCBCAGIANqIgggAkEBcjYCBCAIIAJqIAI2AgBBACgCoKjAgAAiB0UNAUEAKAKoqMCAACEAAkACQEEAKAKYqMCAACIJQQEgB0EDdnQiBXENAEEAIAkgBXI2ApiowIAAIAdBeHFBkKbAgABqIgchCQwBCyAHQXhxIgdBkKbAgABqIQkgB0GYpsCAAGooAgAhBwsgCSAANgIIIAcgADYCDCAAIAk2AgwgACAHNgIIDAELIAYgAiADaiIAQQNyNgIEIAYgAGoiACAAKAIEQQFyNgIEDAELQQAgCDYCqKjAgABBACACNgKgqMCAAAsgBkEIaiICRQ0BDAILQQAgA2shAgJAAkACQAJAIAVBAnRBgKXAgABqKAIAIgYNAEEAIQhBACEADAELQQAhCCADQQBBGSAFQQF2ayAFQR9GG3QhB0EAIQADQAJAIAYiBigCBEF4cSIJIANJDQAgCSADayIJIAJPDQAgBiEIIAkhAiAJDQBBACECIAYhACAGIQgMAwsgBigCFCIJIAAgCSAGIAdBHXZBBHFqKAIQIgZHGyAAIAkbIQAgB0EBdCEHIAYNAAsLAkAgACAIcg0AQQAhCEECIAV0IgBBACAAa3IgBHEiAEUNAyAAaEECdEGApcCAAGooAgAhAAsgAEUNAQsDQCAAKAIEQXhxIgcgA2siBiACIAYgAkkbIQkgByADSSEHIAggACAGIAJPGyEFAkAgACgCECIGDQAgACgCFCEGCyACIAkgBxshAiAIIAUgBxshCCAGIQAgBg0ACwsgCEUNAAJAQQAoAqCowIAAIgAgA0kNACACIAAgA2tPDQELIAgoAhghBQJAAkACQCAIKAIMIgAgCEcNACAIQRRBECAIKAIUIgAbaigCACIGDQFBACEADAILIAgoAggiBiAANgIMIAAgBjYCCAwBCyAIQRRqIAhBEGogABshBwNAIAchCSAGIgBBFGogAEEQaiAAKAIUIgYbIQcgAEEUQRAgBhtqKAIAIgYNAAsgCUEANgIACwJAIAVFDQACQAJAAkAgCCAIKAIcQQJ0QYClwIAAaiIGKAIARg0AAkAgBSgCECAIRg0AIAUgADYCFCAADQIMBAsgBSAANgIQIAANAQwDCyAGIAA2AgAgAEUNAQsgACAFNgIYAkAgCCgCECIGRQ0AIAAgBjYCECAGIAA2AhgLIAgoAhQiBkUNASAAIAY2AhQgBiAANgIYDAELQQBBACgCnKjAgABBfiAIKAIcd3E2ApyowIAACwJAAkAgAkEQSQ0AIAggA0EDcjYCBCAIIANqIgAgAkEBcjYCBCAAIAJqIAI2AgACQCACQYACSQ0AIAAgAhD6gICAAAwCCwJAAkBBACgCmKjAgAAiBkEBIAJBA3Z0IgdxDQBBACAGIAdyNgKYqMCAACACQfgBcUGQpsCAAGoiAiEGDAELIAJB+AFxIgJBkKbAgABqIQYgAkGYpsCAAGooAgAhAgsgBiAANgIIIAIgADYCDCAAIAY2AgwgACACNgIIDAELIAggAiADaiIAQQNyNgIEIAggAGoiACAAKAIEQQFyNgIECyAIQQhqIgINAQsCQAJAAkACQAJAAkACQAJAQQAoAqCowIAAIgAgA08NAAJAQQAoAqSowIAAIgAgA0sNAEEAIQIgAUEEakHMqMCAACADQQAoAsSowIAAIgBqQS9qQQAgAGtxEIuBgIAAIAEoAgQiBkUNCSABKAIMIQVBAEEAKAKwqMCAACABKAIIIglqIgA2ArCowIAAQQBBACgCtKjAgAAiAiAAIAIgAEsbNgK0qMCAAAJAAkACQEEAKAKsqMCAACICRQ0AQYCmwIAAIQADQCAGIAAoAgAiCCAAKAIEIgdqRg0CIAAoAggiAA0ADAMLC0EAKAK8qMCAACIARQ0HIAYgAEkNBwwJCyACIAZPDQAgCCACSw0AIAAoAgwiCEEBcQ0AIAhBAXYgBUYNAwtBAEEAKAK8qMCAACIAIAYgACAGSRs2AryowIAAIAYgCWohCEGApsCAACEAAkACQAJAAkADQCAAKAIAIgcgCEYNASAAKAIIIgANAAwCCwsgACgCDCIIQQFxDQAgCEEBdiAFRg0BC0GApsCAACEAA0ACQCAAKAIAIgggAksNACACIAggACgCBGoiCEkNAwsgACgCCCEADAALCyAAIAY2AgAgACAAKAIEIAlqNgIEIAZBD2pBeHFBeGoiBiADQQNyNgIEIAdBD2pBeHFBeGoiCCAGIANqIgBrIQIgCEEAKAKsqMCAAEYNBCAIQQAoAqiowIAARg0FAkAgCCgCBCIDQQNxQQFHDQAgCCADQXhxIgMQ9ICAgAAgAyACaiECIAggA2oiCCgCBCEDCyAIIANBfnE2AgQgACACQQFyNgIEIAAgAmogAjYCAAJAIAJBgAJJDQAgACACEPqAgIAADAgLAkACQEEAKAKYqMCAACIDQQEgAkEDdnQiCHENAEEAIAMgCHI2ApiowIAAIAJB+AFxQZCmwIAAaiICIQMMAQsgAkH4AXEiAkGQpsCAAGohAyACQZimwIAAaigCACECCyADIAA2AgggAiAANgIMIAAgAzYCDCAAIAI2AggMBwtBACAGQQ9qQXhxIgBBeGoiBzYCrKjAgABBACAGIABrIAlBWGoiAGpBCGoiBDYCpKjAgAAgByAEQQFyNgIEIAYgAGpBKDYCBEEAQYCAgAE2AriowIAAIAIgCEFgakF4cUF4aiIAIAAgAkEQakkbIgdBGzYCBEEAKQKApsCAACEKIAdBEGpBACkCiKbAgAA3AgAgB0EIaiIAIAo3AgBBACAFNgKMpsCAAEEAIAk2AoSmwIAAQQAgBjYCgKbAgABBACAANgKIpsCAACAHQRxqIQADQCAAQQc2AgAgAEEEaiIAIAhJDQALIAcgAkYNCCAHIAcoAgRBfnE2AgQgAiAHIAJrIgBBAXI2AgQgByAANgIAAkAgAEGAAkkNACACIAAQ+oCAgAAMCQsCQAJAQQAoApiowIAAIghBASAAQQN2dCIGcQ0AQQAgCCAGcjYCmKjAgAAgAEH4AXFBkKbAgABqIgAhCAwBCyAAQfgBcSIAQZCmwIAAaiEIIABBmKbAgABqKAIAIQALIAggAjYCCCAAIAI2AgwgAiAINgIMIAIgADYCCAwIC0EAIAAgA2siAjYCpKjAgABBAEEAKAKsqMCAACIAIANqIgg2AqyowIAAIAggAkEBcjYCBCAAIANBA3I2AgQgAEEIaiECDAgLQQAoAqiowIAAIQICQAJAIAAgA2siCEEPSw0AQQBBADYCqKjAgABBAEEANgKgqMCAACACIABBA3I2AgQgAiAAaiIAIAAoAgRBAXI2AgQMAQtBACAINgKgqMCAAEEAIAIgA2oiBjYCqKjAgAAgBiAIQQFyNgIEIAIgAGogCDYCACACIANBA3I2AgQLIAJBCGohAgwHCyAAIAcgCWo2AgRBAEEAKAKsqMCAACIAQQ9qQXhxIgJBeGoiCDYCrKjAgABBACAAIAJrQQAoAqSowIAAIAlqIgJqQQhqIgY2AqSowIAAIAggBkEBcjYCBCAAIAJqQSg2AgRBAEGAgIABNgK4qMCAAAwFC0EAIAA2AqyowIAAQQBBACgCpKjAgAAgAmoiAjYCpKjAgAAgACACQQFyNgIEDAILQQAgADYCqKjAgABBAEEAKAKgqMCAACACaiICNgKgqMCAACAAIAJBAXI2AgQgACACaiACNgIADAELQQAgBjYCvKjAgAAMAQsgBkEIaiECDAILQQAgBTYCjKbAgABBACAJNgKEpsCAAEEAIAY2AoCmwIAAQQBBkKbAgAA2ApymwIAAQQBBmKbAgAA2AqSmwIAAQQBBkKbAgAA2ApimwIAAQQBBoKbAgAA2AqymwIAAQQBBmKbAgAA2AqCmwIAAQQBBqKbAgAA2ArSmwIAAQQBBoKbAgAA2AqimwIAAQQBBsKbAgAA2ArymwIAAQQBBqKbAgAA2ArCmwIAAQQBBuKbAgAA2AsSmwIAAQQBBsKbAgAA2ArimwIAAQQBBwKbAgAA2AsymwIAAQQBBuKbAgAA2AsCmwIAAQQBByKbAgAA2AtSmwIAAQQBBwKbAgAA2AsimwIAAQQBBACgCyKjAgAAiAEF/IAAbNgLAqMCAAEEAQdCmwIAANgLcpsCAAEEAQcimwIAANgLQpsCAAEEAQdCmwIAANgLYpsCAAEEAQdimwIAANgLkpsCAAEEAQdimwIAANgLgpsCAAEEAQeCmwIAANgLspsCAAEEAQeCmwIAANgLopsCAAEEAQeimwIAANgL0psCAAEEAQeimwIAANgLwpsCAAEEAQfCmwIAANgL8psCAAEEAQfCmwIAANgL4psCAAEEAQfimwIAANgKEp8CAAEEAQfimwIAANgKAp8CAAEEAQYCnwIAANgKMp8CAAEEAQYinwIAANgKUp8CAAEEAQYCnwIAANgKIp8CAAEEAQYinwIAANgKQp8CAAEEAQZCnwIAANgKcp8CAAEEAQZinwIAANgKkp8CAAEEAQZCnwIAANgKYp8CAAEEAQZinwIAANgKgp8CAAEEAQaCnwIAANgKsp8CAAEEAQaCnwIAANgKop8CAAEEAQainwIAANgK0p8CAAEEAQainwIAANgKwp8CAAEEAQbCnwIAANgK8p8CAAEEAQbCnwIAANgK4p8CAAEEAQbinwIAANgLEp8CAAEEAQbinwIAANgLAp8CAAEEAQcCnwIAANgLMp8CAAEEAQcCnwIAANgLIp8CAAEEAQcinwIAANgLUp8CAAEEAQcinwIAANgLQp8CAAEEAQdCnwIAANgLcp8CAAEEAQdCnwIAANgLYp8CAAEEAQdinwIAANgLkp8CAAEEAQeCnwIAANgLsp8CAAEEAQdinwIAANgLgp8CAAEEAQeinwIAANgL0p8CAAEEAQeCnwIAANgLop8CAAEEAQfCnwIAANgL8p8CAAEEAQeinwIAANgLwp8CAAEEAQfinwIAANgKEqMCAAEEAQfCnwIAANgL4p8CAAEEAQYCowIAANgKMqMCAAEEAQfinwIAANgKAqMCAAEEAQYiowIAANgKUqMCAAEEAQYCowIAANgKIqMCAAEEAIAZBD2pBeHEiAEF4aiICNgKsqMCAAEEAQYiowIAANgKQqMCAAEEAIAYgAGsgCUFYaiIAakEIaiIINgKkqMCAACACIAhBAXI2AgQgBiAAakEoNgIEQQBBgICAATYCuKjAgAALQQAhAkEAKAKkqMCAACIAIANNDQBBACAAIANrIgI2AqSowIAAQQBBACgCrKjAgAAiACADaiIINgKsqMCAACAIIAJBAXI2AgQgACADQQNyNgIEIABBCGohAgsgAUEQaiSAgICAACACCwMAAAtwAQJ/AkACQCAAQXxqKAIAIgNBeHEiBEEEQQggA0EDcSIDGyABakkNAAJAIANFDQAgBCABQSdqSw0CCyAAEPKAgIAADwtB2IrAgABBLkGIi8CAABCTgYCAAAALQZiLwIAAQS5ByIvAgAAQk4GAgAAAC54HAQV/IABBeGoiASAAQXxqKAIAIgJBeHEiAGohAwJAAkAgAkEBcQ0AIAJBAnFFDQEgASgCACICIABqIQACQCABIAJrIgFBACgCqKjAgABHDQAgAygCBEEDcUEDRw0BQQAgADYCoKjAgAAgAyADKAIEQX5xNgIEIAEgAEEBcjYCBCADIAA2AgAPCyABIAIQ9ICAgAALAkACQAJAAkACQAJAAkACQCADKAIEIgJBAnENACADQQAoAqyowIAARg0CIANBACgCqKjAgABGDQUgAyACQXhxIgIQ9ICAgAAgASACIABqIgBBAXI2AgQgASAAaiAANgIAIAFBACgCqKjAgABHDQFBACAANgKgqMCAAA8LIAMgAkF+cTYCBCABIABBAXI2AgQgASAAaiAANgIACyAAQYACSQ0BIAEgABD6gICAAEEAIQFBAEEAKALAqMCAAEF/aiIANgLAqMCAACAARQ0CDAYLQQAgATYCrKjAgABBAEEAKAKkqMCAACAAaiIANgKkqMCAACABIABBAXI2AgQCQCABQQAoAqiowIAARw0AQQBBADYCoKjAgABBAEEANgKoqMCAAAsgAEEAKAK4qMCAACIETQ0FQVBBACgCxKjAgAAiAWtBd3FBA0YNBUEAKAKsqMCAACIARQ0FQQAhAkEAKAKkqMCAACIFQSlJDQQgAUUNA0GApsCAACEBA0ACQCABKAIAIgMgAEsNACAAIAMgASgCBGpJDQYLIAEoAgghAQwACwsCQAJAQQAoApiowIAAIgNBASAAQQN2dCICcQ0AQQAgAyACcjYCmKjAgAAgAEH4AXFBkKbAgABqIgAhAwwBCyAAQfgBcSIAQZCmwIAAaiEDIABBmKbAgABqKAIAIQALIAMgATYCCCAAIAE2AgwgASADNgIMIAEgADYCCA8LAkBBACgCiKbAgAAiAEUNAEEAIQEDQCABQQFqIQEgACgCCCIADQALC0EAIAFBACgCyKjAgAAiACABIABLG0F/IAAbNgLAqMCAAA8LQQAgATYCqKjAgABBAEEAKAKgqMCAACAAaiIANgKgqMCAACABIABBAXI2AgQgASAAaiAANgIADwtB2IvAgAAQpYGAgAAACwJAQQAoAoimwIAAIgFFDQBBACECA0AgAkEBaiECIAEoAggiAQ0ACwtBACACQQAoAsiowIAAIgEgAiABSxtBfyABGzYCwKjAgAAgBSAETQ0AQQBBfzYCuKjAgAAPCwvbBwEGfwJAAkACQAJAAkACQAJAAkACQCAAQXxqIgQoAgAiBUF4cSIGQQRBCCAFQQNxIgcbIAFqSQ0AIAFBJ2ohCAJAIAdFDQAgBiAISw0CCwJAIAJBCUkNAAJAIAIgAxDugICAACICDQBBAA8LAkAgASADIAEgA0kbIgNFDQAgAiAAIAP8CgAACyAEKAIAIgNBeHEiB0EEQQggA0EDcSIDGyABakkNAyADRQ0IIAcgCEsNBAwIC0EAIQIgA0FQQQAoAsSowIAAIglrQXdxQX1qIgFBQCABQUBJG08NCEEQIANBC2pBeHEgA0ELSRshASAAQXhqIQgCQAJAAkACQAJAIAdFDQAgCCAGaiEHIAYgAU8NAyAHQQAoAqyowIAARg0EIAdBACgCqKjAgABGDQIgBygCBCIFQQJxDQsgBUF4cSIJIAZqIgUgAUkNCyAHIAkQ9ICAgAAgBSABayIHQRBJDQEgBCABIAQoAgBBAXFyQQJyNgIAIAggAWoiASAHQQNyNgIEIAggBWoiBSAFKAIEQQFyNgIEIAEgBxD1gICAAAwKCyABQYACSQ0KIAYgAU0NCiAIRQ0KIAYgAWsgCUEBdEsNCiAADwsgBCAFIAQoAgBBAXFyQQJyNgIAIAggBWoiASABKAIEQQFyNgIEDAgLQQAoAqCowIAAIAZqIgcgAUkNCAJAAkAgByABayIGQQ9LDQAgBCAFQQFxIAdyQQJyNgIAIAggB2oiASABKAIEQQFyNgIEQQAhBkEAIQEMAQsgBCABIAVBAXFyQQJyNgIAIAggAWoiASAGQQFyNgIEIAggB2oiByAGNgIAIAcgBygCBEF+cTYCBAtBACABNgKoqMCAAEEAIAY2AqCowIAADAcLIAYgAWsiBkEPTQ0GIAQgASAFQQFxckECcjYCACAIIAFqIgEgBkEDcjYCBCAHIAcoAgRBAXI2AgQgASAGEPWAgIAADAYLQQAoAqSowIAAIAZqIgcgAUsNBAwGC0HYisCAAEEuQYiLwIAAEJOBgIAAAAtBmIvAgABBLkHIi8CAABCTgYCAAAALQdiKwIAAQS5BiIvAgAAQk4GAgAAAC0GYi8CAAEEuQciLwIAAEJOBgIAAAAsgBCABIAVBAXFyQQJyNgIAIAggAWoiBSAHIAFrIgFBAXI2AgRBACABNgKkqMCAAEEAIAU2AqyowIAACyAIRQ0AIAAPCyADEO+AgIAAIgFFDQECQEF8QXggBCgCACICQQNxGyACQXhxaiICIAMgAiADSRsiAw0AIAEhAgwBCyABIAAgA/wKAAAgASECCyAAEPKAgIAACyACC5IDAQR/IAAoAgwhAgJAAkACQAJAIAFBgAJJDQAgACgCGCEDAkACQAJAIAIgAEcNACAAQRRBECAAKAIUIgIbaigCACIBDQFBACECDAILIAAoAggiASACNgIMIAIgATYCCAwBCyAAQRRqIABBEGogAhshBANAIAQhBSABIgJBFGogAkEQaiACKAIUIgEbIQQgAkEUQRAgARtqKAIAIgENAAsgBUEANgIACyADRQ0CAkACQCAAIAAoAhxBAnRBgKXAgABqIgEoAgBGDQAgAygCECAARg0BIAMgAjYCFCACDQMMBAsgASACNgIAIAJFDQQMAgsgAyACNgIQIAINAQwCCwJAIAIgACgCCCIERg0AIAQgAjYCDCACIAQ2AggPC0EAQQAoApiowIAAQX4gAUEDdndxNgKYqMCAAA8LIAIgAzYCGAJAIAAoAhAiAUUNACACIAE2AhAgASACNgIYCyAAKAIUIgFFDQAgAiABNgIUIAEgAjYCGA8LDwtBAEEAKAKcqMCAAEF+IAAoAhx3cTYCnKjAgAALtAQBAn8gACABaiECAkACQAJAIAAoAgQiA0EBcQ0AIANBAnFFDQEgACgCACIDIAFqIQECQCAAIANrIgBBACgCqKjAgABHDQAgAigCBEEDcUEDRw0BQQAgATYCoKjAgAAgAiACKAIEQX5xNgIEIAAgAUEBcjYCBCACIAE2AgAPCyAAIAMQ9ICAgAALAkACQAJAIAIoAgQiA0ECcQ0AIAJBACgCrKjAgABGDQIgAkEAKAKoqMCAAEYNBCACIANBeHEiAxD0gICAACAAIAMgAWoiAUEBcjYCBCAAIAFqIAE2AgAgAEEAKAKoqMCAAEcNAUEAIAE2AqCowIAADwsgAiADQX5xNgIEIAAgAUEBcjYCBCAAIAFqIAE2AgALAkAgAUGAAkkNACAAIAEQ+oCAgAAPCwJAAkBBACgCmKjAgAAiAkEBIAFBA3Z0IgNxDQBBACACIANyNgKYqMCAACABQfgBcUGQpsCAAGoiASECDAELIAFB+AFxIgFBkKbAgABqIQIgAUGYpsCAAGooAgAhAQsgAiAANgIIIAEgADYCDCAAIAI2AgwgACABNgIIDwtBACAANgKsqMCAAEEAQQAoAqSowIAAIAFqIgE2AqSowIAAIAAgAUEBcjYCBCAAQQAoAqiowIAARw0AQQBBADYCoKjAgABBAEEANgKoqMCAAAsPC0EAIAA2AqiowIAAQQBBACgCoKjAgAAgAWoiATYCoKjAgAAgACABQQFyNgIEIAAgAWogATYCAAs4AgF/AX4jgICAgABBEGsiASSAgICAACAAKQIAIQIgASAANgIMIAEgAjcCBCABQQRqEOaAgIAAAAtNAAJAAkAgAUEJSQ0AIAEgABDugICAACEBDAELIAAQ74CAgAAhAQsCQCABRQ0AIAFBfGotAABBA3FFDQAgAEUNACABQQAgAPwLAAsgAQsNACABIAAQ+YCAgAAACy8BAX8jgICAgABBEGsiAiSAgICAACACIAE2AgwgAiAANgIIIAJBCGoQ5ICAgAAAC84CAQR/QQAhAgJAIAFBCHYiA0UNAEEfIQIgAUGAgIAITw0AIAFBJiADZyICa3ZBAXEgAkEBdHJBPnMhAgsgAEIANwIQIAAgAjYCHCACQQJ0QYClwIAAaiEDAkBBACgCnKjAgABBASACdCIEcQ0AIAMgADYCACAAIAM2AhggACAANgIMIAAgADYCCEEAQQAoApyowIAAIARyNgKcqMCAAA8LAkACQAJAIAMoAgAiBCgCBEF4cSABRw0AIAQhAgwBCyABQQBBGSACQQF2ayACQR9GG3QhAwNAIAQgA0EddkEEcWoiBSgCECICRQ0CIANBAXQhAyACIQQgAigCBEF4cSABRw0ACwsgAigCCCIDIAA2AgwgAiAANgIIIABBADYCGCAAIAI2AgwgACADNgIIDwsgBUEQaiAANgIAIAAgBDYCGCAAIAA2AgwgACAANgIIC14BAn9BACEBQQBBACgCpKrAgAAiAkEBajYCpKrAgAACQCACQQBIDQBBASEBQQAtAJCqwIAADQBBACAAOgCQqsCAAEEAQQAoAoyqwIAAQQFqNgKMqsCAAEECIQELIAELHgAgAEEAKQLQisCAADcCCCAAQQApAsiKwIAANwIACx4AIABBACkCwIrAgAA3AgggAEEAKQK4isCAADcCAAtEAAJAIAAoAgBBf0YNACABIAAoAgQgACgCCBCdgYCAAA8LIAEoAgAgASgCBCAAKAIMKAIAIgAoAgAgACgCBBCVgYCAAAsUACAAQZSMwIAANgIEIAAgATYCAAsMACAAIAEpAgA3AwALVAECfyABKAIEIQIgASgCACEDEOCAgIAAAkBBCEEEENyAgIAAIgENAEEEQQgQjoGAgAAACyABIAI2AgQgASADNgIAIABBlIzAgAA2AgQgACABNgIACw8AIAAoAgAgARCogYCAAAsUACABIAAoAgAgACgCBBCdgYCAAAueAgEGfyAAKAIIIQICQAJAIAFBgAFPDQBBASEDDAELAkAgAUGAEE8NAEECIQMMAQtBA0EEIAFBgIAESRshAwsCQCADIAAoAgAgAmtNDQAgACACIANBAUEBEOiAgIAACyAAKAIEIAJqIQQCQAJAIAFBgAFJDQAgAUE/cUGAf3IhBSABQQZ2IQYCQCABQYAQTw0AIAQgBToAASAEIAZBwAFyOgAADAILIAFBDHYhByAGQT9xQYB/ciEGAkAgAUH//wNLDQAgBCAFOgACIAQgBjoAASAEIAdB4AFyOgAADAILIAQgBToAAyAEIAY6AAIgBCAHQT9xQYB/cjoAASAEIAFBEnZBcHI6AAAMAQsgBCABOgAACyAAIAMgAmo2AghBAAteAQF/AkACQAJAIAIgACgCACAAKAIIIgNrTQ0AIAAgAyACQQFBARDogICAACAAKAIIIQMMAQsgAkUNAQsgAkUNACAAKAIEIANqIAEgAvwKAAALIAAgAyACajYCCEEAC6EBAgJ/AX4jgICAgABBIGsiAiSAgICAAAJAIAEoAgBBf0cNACABKAIMIQMgAkEANgIcIAJCgICAgBA3AhQgAkEUakHoicCAACADKAIAIgMoAgAgAygCBBCVgYCAABogAiACKAIcIgM2AhAgAiACKQIUIgQ3AwggASADNgIIIAEgBDcCAAsgAEGkjMCAADYCBCAAIAE2AgAgAkEgaiSAgICAAAuFAgICfwF+I4CAgIAAQSBrIgIkgICAgAACQCABKAIAQX9HDQAgASgCDCEDIAJBADYCGCACQoCAgIAQNwIQIAJBEGpB6InAgAAgAygCACIDKAIAIAMoAgQQlYGAgAAaIAIgAigCGCIDNgIIIAIgAikCECIENwMAIAEgAzYCCCABIAQ3AgALIAEoAgghAyABQQA2AgggASkCACEEIAFCgICAgBA3AgAgAiADNgIYIAIgBDcDEBDggICAAAJAQQxBBBDcgICAACIBDQBBBEEMEI6BgIAAAAsgASACKAIYNgIIIAEgAikDEDcCACAAQaSMwIAANgIEIAAgATYCACACQSBqJICAgIAACwkAIABBADYCAAsUACAAQeiJwIAAIAEgAhCVgYCAAAsJABDwgICAAAALwAEBAn8CQAJAIAJFDQBBAC0AqarAgAAhA0EAQQE6AKmqwIAAQbCqwIAAIQRBgIDEgABBsKrAgABNDQAgAkGAgMSAAEGwqsCAAGtLDQAgA0H/AXENAEGAgMSAAEGwqsCAAGshAgwBC0EAIQQCQCACQRB2IAJB//8DcUEAR2oiAkAAIgNBf0cNAEEAIQIMAQsgAkEQdCICQXBqIAIgA0EQdCIEQQAgAmtGGyECCyAAQQA2AgggACACNgIEIAAgBDYCAAsjAQF/QQAhBAJAIAEgA0kNACACIAAgAxCpgYCAAEUhBAsgBAscAAJAIABFDQAgACABEI6BgIAAAAsQj4GAgAAACw0AIAEgABD4gICAAAALFwBB7IzAgABBI0GAjcCAABCWgYCAAAALXwIBfwF+I4CAgIAAQSBrIgMkgICAgAAgAyABNgIMIAMgADYCCCADQZKAgIAArUIghiIEIANBDGqthDcDGCADIAQgA0EIaq2ENwMQQc6EwIAAIANBEGogAhCWgYCAAAALXwIBfwF+I4CAgIAAQSBrIgMkgICAgAAgAyABNgIMIAMgADYCCCADQZKAgIAArUIghiIEIANBDGqthDcDGCADIAQgA0EIaq2ENwMQQYCFwIAAIANBEGogAhCWgYCAAAALnwICAX8BfiOAgICAAEHAAGsiCCSAgICAACAIIAI2AgQgCCABNgIAIAggBDYCDCAIIAM2AgggCCAAQf8BcSICLQD8pMCAADYCFCAIIAJBAnQoAvCkwIAANgIQAkAgBUUNACAIIAY2AhwgCCAFNgIYIAhBk4CAgACtQiCGIgkgCEEIaq2ENwM4IAggCSAIrYQ3AzAgCEGUgICAAK1CIIYgCEEYaq2ENwMoIAhBlYCAgACtQiCGIAhBEGqthDcDIEHugMCAACAIQSBqIAcQloGAgAAACyAIQZOAgIAArUIghiIJIAhBCGqthDcDMCAIIAkgCK2ENwMoIAhBlYCAgACtQiCGIAhBEGqthDcDIEG3gMCAACAIQSBqIAcQloGAgAAACxUAIAAgAUEBdEEBciACEJaBgIAAAAsUACABIAAoAgAgACgCBBCcgYCAAAv0BAEIfyOAgICAAEEQayIEJICAgIAAAkACQAJAIANBAXENACACLQAAIgUNAUEAIQUMAgsgACACIANBAXYgASgCDBGBgICAAICAgIAAIQUMAQsgASgCDCEGQQAhBwNAIAJBAWohCAJAAkACQAJAAkAgBcBBf0oNACAFQf8BcSIJQYABRg0BIAlBwAFHDQMgBCABNgIEIAQgADYCACAEQqCAgIAGNwIIIAMgB0EDdGoiBSgCACAEIAUoAgQRgoCAgACAgICAAEUNAkEBIQUMBgsCQCAAIAggBUH/AXEiBSAGEYGAgIAAgICAgAANACAIIAVqIQIMBAtBASEFDAULAkAgACACQQNqIgUgAi8AASICIAYRgYCAgACAgICAAA0AIAUgAmohAgwDC0EBIQUMBAsgB0EBaiEHIAghAgwBC0GggICABiEKAkAgBUEBcUUNACACQQVqIQggAigAASEKC0EAIQkCQAJAIAVBAnENAEEAIQsgCCECDAELIAhBAmohAiAILwAAIQsLAkACQCAFQQRxDQAgAiEIDAELIAJBAmohCCACLwAAIQkLAkACQCAFQQhxDQAgCCECDAELIAhBAmohAiAILwAAIQcLAkAgBUEQcUUNACADIAtB//8DcUEDdGovAQQhCwsCQCAFQSBxRQ0AIAMgCUH//wNxQQN0ai8BBCEJCyAEIAk7AQ4gBCALOwEMIAQgCjYCCCAEIAE2AgQgBCAANgIAAkAgAyAHQQN0aiIFKAIAIAQgBSgCBBGCgICAAICAgIAARQ0AQQEhBQwDCyAHQQFqIQcLIAItAAAiBQ0AC0EAIQULIARBEGokgICAgAAgBQtHAQF/I4CAgIAAQSBrIgMkgICAgAAgAyABNgIQIAMgADYCDCADQQE7ARwgAyACNgIYIAMgA0EMajYCFCADQRRqEPaAgIAAAAu4BQMFfwF+AX8CQCACRQ0AQQAgAkF5aiIDIAMgAksbIQQgAUEDakF8cSABayEFQQAhAwNAAkACQAJAAkAgASADai0AACIGwCIHQQBIDQAgBSADa0EDcQ0BIAMgBE8NAgNAIAEgA2oiBkEEaigCACAGKAIAckGAgYKEeHENAyADQQhqIgMgBEkNAAwDCwtCgICAgJAgIQgCQAJAAkACQAJAAkACQAJAAkAgBi0AwJ/AgABBfmoOAwABAgcLIANBAWoiBiACSQ0CQgAhCAwGCyADQQFqIgkgAkkNAkIAIQgMBQsgA0EBaiIJIAJJDQJCACEIDAQLIAEgBmosAABBv39KDQMMBAsgASAJaiwAACEJAkACQAJAIAZBoH5qDg4AAgICAgICAgICAgICAQILIAlBYHFBoH9GDQMMBAsgCUGff0oNAwwCCwJAIAdBH2pB/wFxQQxJDQAgB0F+cUFuRw0DIAlBQEgNAgwDCyAJQUBIDQEMAgsgASAJaiwAACEJAkACQAJAAkAgBkGQfmoOBQEAAAACAAsgB0EPakH/AXFBAksNBCAJQUBIDQIMBAsgCUHwAGpB/wFxQTBJDQEMAwsgCUGPf0oNAgsCQCADQQJqIgYgAkkNAEIAIQgMAgsCQCABIAZqLAAAQb9/TA0AQoCAgICQwAAhCAwCC0IAIQggA0EDaiIGIAJPDQEgASAGaiwAAEFASA0CQoCAgICQ4AAhCAwBC0IAIQggA0ECaiIGIAJPDQAgASAGaiwAAEG/f0wNAUKAgICAkMAAIQgLIAAgCCADrYQ3AgQgAEEBNgIADwsgBkEBaiEDDAILIANBAWohAwwBCyADIAJPDQADQCABIANqLAAAQQBIDQEgAiADQQFqIgNHDQAMAwsLIAMgAkkNAAsLIAAgAjYCCCAAIAE2AgQgAEEANgIAC18CAX8BfiOAgICAAEEgayIDJICAgIAAIAMgATYCDCADIAA2AgggA0GSgICAAK1CIIYiBCADQQhqrYQ3AxggAyAEIANBDGqthDcDEEGAgMCAACADQRBqIAIQloGAgAAAC9UGAgh/AX4CQAJAIAENACAFQQFqIQYgACgCCCEHQS0hCAwBC0ErQX8gACgCCCIHQYCAgAFxIgEbIQggAUEVdiAFaiEGCwJAAkAgB0GAgIAEcQ0AQQAhAgwBCwJAAkAgA0EQSQ0AIAIgAxCagYCAACEBDAELAkAgAw0AQQAhAQwBCyADQQNxIQlBACEKQQAhAQJAIANBBEkNACADQQxxIQtBACEKQQAhAQNAIAEgAiAKaiIMLAAAQb9/SmogDEEBaiwAAEG/f0pqIAxBAmosAABBv39KaiAMQQNqLAAAQb9/SmohASALIApBBGoiCkcNAAsgCUUNAQsgAiAKaiEMA0AgASAMLAAAQb9/SmohASAMQQFqIQwgCUF/aiIJDQALCyABIAZqIQYLAkACQAJAAkACQAJAAkACQAJAAkAgBiAALwEMIgxPDQAgB0GAgIAIcQ0EIAwgBmshDUEAIQYgB0EddkEDcQ4EAwECAQMLIAAoAgAiASAAKAIEIgwgCCACIAMQm4GAgABFDQdBAQ8LIA0hBgwBCyANQf7/A3FBAXYhBgsgB0H///8AcSEJIAAoAgQhCyAAKAIAIQwgBkH//wNxIgpFDQEgCygCECEAQQAhAUEBIQcDQCAMIAkgABGCgICAAICAgIAADQYgAUEBaiIBQf//A3EgCk8NAgwACwsgACAAKQIIIg6nQYCAgP95cUGwgICAAnI2AghBASEHIAAoAgAiCSAAKAIEIgsgCCACIAMQm4GAgAANBCAMIAZB//8DcUYNAiALKAIQIQpBACEBIAwgBmtB//8DcSEMDAELQQEhByAMIAsgCCACIAMQm4GAgAANAyAMIAQgBSALKAIMEYGAgIAAgICAgAANAwJAIA1B//8DcSAGQf//A3FHDQBBAA8LIAsoAhAhCkEAIQEgDSAGa0H//wNxIQADQCAMIAkgChGCgICAAICAgIAAIgcNBCABQQFqIgFB//8DcSAASQ0ADAQLCwJAA0AgCUEwIAoRgoCAgACAgICAAA0BIAFBAWoiAUH//wNxIAxPDQIMAAsLQQEPCyAJIAQgBSALKAIMEYGAgIAAgICAgAANASAAIA43AghBAA8LIAEgBCAFIAwoAgwRgYCAgACAgICAACEHCyAHC+sGAQh/AkACQCABIABBA2pBfHEiAiAAayIDSQ0AIAEgA2siBEECdiIFRQ0AIARBA3EhBkEAIQdBACEBAkAgAiAARg0AQQAhCEEAIQECQCAAIAJrIglBfEsNAEEAIQhBACEBA0AgASAAIAhqIgIsAABBv39KaiACQQFqLAAAQb9/SmogAkECaiwAAEG/f0pqIAJBA2osAABBv39KaiEBIAhBBGoiCA0ACwsgACAIaiECA0AgASACLAAAQb9/SmohASACQQFqIQIgCUEBaiIJDQALCyAAIANqIQkCQCAGRQ0AIAkgBEH8////B3FqIgIsAABBv39KIQcgBkEBRg0AIAcgAiwAAUG/f0pqIQcgBkECRg0AIAcgAiwAAkG/f0pqIQcLIAcgAWohCANAIAkhAyAFRQ0CIAVBwAEgBUHAAUkbIgdBA3EhBgJAAkAgB0ECdCIEQfAHcSIBDQBBACECDAELIAMgAWohAEEAIQIgAyEBA0AgAUEMaigCACIJQX9zQQd2IAlBBnZyQYGChAhxIAFBCGooAgAiCUF/c0EHdiAJQQZ2ckGBgoQIcSABQQRqKAIAIglBf3NBB3YgCUEGdnJBgYKECHEgASgCACIJQX9zQQd2IAlBBnZyQYGChAhxIAJqampqIQIgAUEQaiIBIABHDQALCyAFIAdrIQUgAyAEaiEJIAJBCHZB/4H8B3EgAkH/gfwHcWpBgYAEbEEQdiAIaiEIIAZFDQALIAMgB0H8AXFBAnRqIgIoAgAiAUF/c0EHdiABQQZ2ckGBgoQIcSEBAkAgBkEBRg0AIAIoAgQiCUF/c0EHdiAJQQZ2ckGBgoQIcSABaiEBIAZBAkYNACACKAIIIgJBf3NBB3YgAkEGdnJBgYKECHEgAWohAQsgAUEIdkH/gRxxIAFB/4H8B3FqQYGABGxBEHYgCGohCAwBCwJAIAENAEEADwsgAUEDcSECQQAhCUEAIQgCQCABQQRJDQAgAUF8cSEFQQAhCEEAIQkDQCAIIAAgCWoiASwAAEG/f0pqIAFBAWosAABBv39KaiABQQJqLAAAQb9/SmogAUEDaiwAAEG/f0pqIQggBSAJQQRqIglHDQALIAJFDQELIAAgCWohAQNAIAggASwAAEG/f0pqIQggAUEBaiEBIAJBf2oiAg0ACwsgCAtGAAJAIAJBf0YNACAAIAIgASgCEBGCgICAAICAgIAARQ0AQQEPCwJAIAMNAEEADwsgACADIAQgASgCDBGBgICAAICAgIAAC7oFAQh/AkACQCAAKAIIIgNBgICAwAFxRQ0AAkACQAJAAkACQCADQYCAgIABcUUNACAALwEOIgQNAUEAIQIMAgsCQCACQRBJDQAgASACEJqBgIAAIQUMBAsCQCACDQBBACEFDAQLIAJBA3EhBkEAIQdBACEFAkAgAkEESQ0AIAJBDHEhBEEAIQVBACEHA0AgBSABIAdqIggsAABBv39KaiAIQQFqLAAAQb9/SmogCEECaiwAAEG/f0pqIAhBA2osAABBv39KaiEFIAQgB0EEaiIHRw0ACyAGRQ0ECyABIAdqIQgDQCAFIAgsAABBv39KaiEFIAhBAWohCCAGQX9qIgYNAAwECwsgASACaiEHQQAhAiABIQggBCEGA0AgCCIFIAdGDQICQAJAIAUsAAAiCEF/TA0AIAVBAWohCAwBCwJAIAhBYE8NACAFQQJqIQgMAQsgBUEEQQMgCEFvSxtqIQgLIAggBWsgAmohAiAGQX9qIgYNAAsLQQAhBgsgBCAGayEFCyAFIAAvAQwiCE8NACAIIAVrIQlBACEEAkACQAJAIANBHXZBA3EOBAIAAQICCyAJIQQMAQsgCUH+/wNxQQF2IQQLIANB////AHEhBiAAKAIEIQogACgCACEIAkAgBEH//wNxIgdFDQAgCigCECEDQQAhBUEBIQADQCAIIAYgAxGCgICAAICAgIAADQMgBUEBaiIFQf//A3EgB0kNAAsLAkAgCCABIAIgCigCDBGBgICAAICAgIAARQ0AQQEPCwJAIAlB//8DcSAEQf//A3FHDQBBAA8LIAooAhAhAkEAIQUgCSAEa0H//wNxIQcDQCAIIAYgAhGCgICAAICAgIAAIgANAiAFQQFqIgVB//8DcSAHTw0CDAALCyAAKAIAIAEgAiAAKAIEKAIMEYGAgIAAgICAgAAhAAsgAAseACAAKAIAIAEgAiAAKAIEKAIMEYGAgIAAgICAgAALvwIBB38jgICAgABBEGsiAiSAgICAAEEKIQMgACgCACIEIQUCQCAEQegHSQ0AQQohAyAEIQUDQCACQQZqIANqIgZBfGogBSIAIABBkM4AbiIFQZDOAGxrIgdB//8DcUHkAG4iCEEBdC8A+J3AgAA7AAAgBkF+aiAHIAhB5ABsa0H//wNxQQF0LwD4ncCAADsAACADQXxqIQMgAEH/rOIESw0ACwsCQAJAIAVBCUsNACAFIQAMAQsgAkEGaiADQX5qIgNqIAUgBUH//wNxQeQAbiIAQeQAbGtB//8DcUEBdC8A+J3AgAA7AAALAkACQCAERQ0AIABFDQELIAJBBmogA0F/aiIDaiAAQQF0LQD5ncCAADoAAAsgAUEBQQFBACACQQZqIANqQQogA2sQmYGAgAAhAyACQRBqJICAgIAAIAMLEwBBwp3AgABBKyAAEJOBgIAAAAtKAQF/I4CAgIAAQRBrIgMkgICAgAAgAyABNgIEIAMgADYCACADQZWAgIAArUIghiADrYQ3AwhBp4HAgAAgA0EIaiACEJaBgIAAAAscACAAKAIAIAEgACgCBCgCDBGCgICAAICAgIAACxwAIAEoAgAgASgCBCAAKAIAIAAoAgQQlYGAgAALtQEBBH8CQCABDQBBAA8LIAFBA3EhAkEAIQNBACEEAkACQCABQQRJDQAgAUH8////B3EhBUEAIQNBACEEA0AgBCAAIANqIgEsAABBv39KaiABQQFqLAAAQb9/SmogAUECaiwAAEG/f0pqIAFBA2osAABBv39KaiEEIAUgA0EEaiIDRw0ACyACRQ0BCyAAIANqIQEDQCAEIAEsAABBv39KaiEEIAFBAWohASACQX9qIgINAAsLIAQLpgIBBX8CQAJAAkACQCACQQNqQXxxIgQgAkcNACADQXhqIQVBACEEDAELIAQgAmsiBCADIAQgA0kbIQQCQCADRQ0AQQAhBiABQf8BcSEHQQEhCANAIAIgBmotAAAgB0YNBCAEIAZBAWoiBkcNAAsLIAQgA0F4aiIFSw0BCyABQf8BcUGBgoQIbCEGA0BBgIKECCACIARqIgcoAgAgBnMiCGsgCHJBgIKECCAHQQRqKAIAIAZzIgdrIAdycUGAgYKEeHFBgIGChHhHDQEgBEEIaiIEIAVNDQALCwJAIAMgBEYNACABQf8BcSEGQQEhCANAAkAgAiAEai0AACAGRw0AIAQhBgwDCyADIARBAWoiBEcNAAsLQQAhCAsgACAGNgIEIAAgCDYCAAsTAEHAocCAAEEzIAAQloGAgAAAC+oCAQV/QQAhAUEAQRsgAEHbmQZJGyICIAJBDWoiAiAAIAJBAnQoAtyhwIAAQf///wBxSRsiAiACQQdqIgIgACACQQJ0KALcocCAAEH///8AcUkbIgIgAkEDaiICIAAgAkECdCgC3KHAgABB////AHFJGyICIAJBAmoiAiAAIAJBAnQoAtyhwIAAQf///wBxSRsiAiACQQFqIgIgACACQQJ0KALcocCAAEH///8AcUkbIgJBAnQoAtyhwIAAQQt0IgMgAEELdCIERiADIARJaiACaiIDQQJ0IgJB3KHAgABqIQUgAigC3KHAgABBFXYhAkGLDCEEAkACQCADQTRLDQAgBSgCBEEVdiEEIANFDQELIAVBfGooAgBB////AHEhAQsCQCAEIAJBf3NqRQ0AIAAgAWshAyAEQX9qIQRBACEAA0AgACACQZCNwIAAai0AAGoiACADSw0BIAQgAkEBaiICRw0ACwsgAkEBcQvqAgEFf0EAIQFBAEEWIABB0KwESRsiAiACQQtqIgIgACACQQJ0KAK0o8CAAEH///8AcUkbIgIgAkEFaiICIAAgAkECdCgCtKPAgABB////AHFJGyICIAJBA2oiAiAAIAJBAnQoArSjwIAAQf///wBxSRsiAiACQQFqIgIgACACQQJ0KAK0o8CAAEH///8AcUkbIgIgAkEBaiICIAAgAkECdCgCtKPAgABB////AHFJGyICQQJ0KAK0o8CAAEELdCIDIABBC3QiBEYgAyAESWogAmoiA0ECdCICQbSjwIAAaiEFIAIoArSjwIAAQRV2IQJBpwIhBAJAAkAgA0EqSw0AIAUoAgRBFXYhBCADRQ0BCyAFQXxqKAIAQf///wBxIQELAkAgBCACQX9zakUNACAAIAFrIQMgBEF/aiEEQQAhAANAIAAgAkGbm8CAAGotAABqIgAgA0sNASAEIAJBAWoiAkcNAAsLIAJBAXELLQACQCAALQAADQAgAUHkpMCAAEEFEJyBgIAADwsgAUHppMCAAEEEEJyBgIAAC0oBA39BACEDAkAgAkUNAAJAA0AgAC0AACIEIAEtAAAiBUcNASAAQQFqIQAgAUEBaiEBIAJBf2oiAkUNAgwACwsgBCAFayEDCyADCwveKAIAQYCAwAAL/yQgaW5kZXggb3V0IG9mIGJvdW5kczogdGhlIGxlbiBpcyDAEiBidXQgdGhlIGluZGV4IGlzIMAAEGFzc2VydGlvbiBgbGVmdCDAFyByaWdodGAgZmFpbGVkCiAgbGVmdDogwAkKIHJpZ2h0OiDAABBhc3NlcnRpb24gYGxlZnQgwBAgcmlnaHRgIGZhaWxlZDogwAkKICBsZWZ0OiDACQogcmlnaHQ6IMAAL3J1c3RjLzBlZjFiYzM4NjA1OTU5NmRhZGE4ZmI2NWI1MDQyNWFhYjJlYTYzN2EvbGlicmFyeS9zdGQvc3JjL3N5cy9zeW5jL211dGV4L25vX3RocmVhZHMucnMAL3J1c3RjLzBlZjFiYzM4NjA1OTU5NmRhZGE4ZmI2NWI1MDQyNWFhYjJlYTYzN2EvbGlicmFyeS9zdGQvc3JjL3N5cy9zeW5jL3J3bG9jay9ub190aHJlYWRzLnJzAC9ydXN0Yy8wZWYxYmMzODYwNTk1OTZkYWRhOGZiNjViNTA0MjVhYWIyZWE2MzdhL2xpYnJhcnkvc3RkL3NyYy9zeW5jL29uY2UucnMAL3J1c3RjLzBlZjFiYzM4NjA1OTU5NmRhZGE4ZmI2NWI1MDQyNWFhYjJlYTYzN2EvbGlicmFyeS9hbGxvYy9zcmMvcmF3X3ZlYy9tb2QucnMAL2NhcmdvL3JlZ2lzdHJ5LzI1Y2RkNTdmYWU5ZjA0NjIvZGxtYWxsb2MtMC4yLjE0L3NyYy9kbG1hbGxvYy5ycwBzcmMvbGliLnJzABRpbnNlcnRpb24gaW5kZXggKGlzIMAXKSBzaG91bGQgYmUgPD0gbGVuIChpcyDAASkAEnJlbW92YWwgaW5kZXggKGlzIMAWKSBzaG91bGQgYmUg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";
+
+      const RATIO_META = {
+        0: { cls: "ratio-4x5", label: "4:5", dim: "1080×1350", name: "pionowym 4:5" },
+        1: { cls: "ratio-191", label: "1.91:1", dim: "1080×566", name: "poziomym 1.91:1" },
+        2: { cls: "ratio-1x1", label: "1:1", dim: "1080×1080", name: "kwadratowym 1:1" }
+      };
+
+      // ---- Rust WASM Bridge (+ graceful mirror only if CSP blocks WASM instantiation) ----
+      let engine = null;
+      let engineKind = "rust-wasm";
+
+      function decodeBase64(b64) {
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return bytes;
+      }
+
+      async function createEngine() {
+        try {
+          if (WASM_BASE64 && !WASM_BASE64.startsWith("__")) {
+            const bytes = decodeBase64(WASM_BASE64);
+            const { instance } = await WebAssembly.instantiate(bytes, {});
+            const ex = instance.exports;
+            ex.init();
+            const enc = new TextEncoder();
+            engineKind = "rust-wasm";
+            return {
+              kind: "rust-wasm",
+              maxSlides: () => ex.get_max_slides(),
+              addSlide: (id, w, h) => ex.add_slide(id, w, h),
+              removeSlide: (idx) => ex.remove_slide(idx),
+              clearAll: () => ex.clear_all(),
+              moveSlide: (from, to) => ex.move_slide(from, to),
+              swapSlides: (a, b) => ex.swap_slides(a, b),
+              setActive: (idx) => ex.set_active(idx),
+              stepActive: (d) => ex.step_active(d),
+              setAspectRatio: (c) => ex.set_aspect_ratio(c),
+              getAspectRatio: () => ex.get_aspect_ratio(),
+              getExportSize: () => [ex.get_export_width(), ex.get_export_height()],
+              setSlideFit: (idx, f) => ex.set_slide_fit(idx, f),
+              applyFitToAll: (f) => ex.apply_fit_to_all(f),
+              setSlideFocal: (idx, fx, fy, rec) => ex.set_slide_focal(idx, fx, fy, rec ? 1 : 0),
+              setSlideZoom: (idx, z, rec) => ex.set_slide_zoom(idx, z, rec ? 1 : 0),
+              resetSlideFraming: (idx) => ex.reset_slide_framing(idx),
+              undo: () => ex.undo(),
+              redo: () => ex.redo(),
+              canUndo: () => ex.can_undo() === 1,
+              canRedo: () => ex.can_redo() === 1,
+              clearHistory: () => ex.clear_history(),
+              getLen: () => ex.get_len(),
+              getActiveIndex: () => ex.get_active_index(),
+              getOrder: () => {
+                const len = ex.get_len();
+                if (len === 0) return [];
+                const ptr = ex.get_order_ptr();
+                return Array.from(new Uint32Array(ex.memory.buffer, ptr, len));
+              },
+              getSlide: (idx) => ({
+                id: ex.get_slide_id(idx),
+                width: ex.get_slide_width(idx),
+                height: ex.get_slide_height(idx),
+                fit: ex.get_slide_fit(idx),
+                focalX: ex.get_slide_focal_x(idx),
+                focalY: ex.get_slide_focal_y(idx),
+                zoom: ex.get_slide_zoom(idx),
+                mismatch: ex.get_slide_mismatch(idx)
+              }),
+              computeCrop: (idx, tw, th) => {
+                const ptr = ex.compute_crop(idx, tw, th);
+                if (!ptr) return null;
+                const a = new Float32Array(ex.memory.buffer, ptr, 8);
+                return {
+                  srcX: a[0], srcY: a[1], srcW: a[2], srcH: a[3],
+                  dstX: a[4], dstY: a[5], dstW: a[6], dstH: a[7]
+                };
+              },
+              analyzeCaption: (text) => {
+                const data = enc.encode(text || "");
+                const ptr = data.length > 0 ? ex.alloc_bytes(data.length) : 0;
+                if (data.length > 0) {
+                  new Uint8Array(ex.memory.buffer, ptr, data.length).set(data);
+                }
+                const outPtr = ex.analyze_caption(ptr, data.length);
+                const vals = Array.from(new Uint32Array(ex.memory.buffer, outPtr, 7));
+                if (data.length > 0) ex.free_bytes(ptr, data.length);
+                return {
+                  chars: vals[0], hashtags: vals[1], mentions: vals[2],
+                  lines: vals[3], overLimit: vals[4] === 1,
+                  exceeds125: vals[5] === 1, overHashtags: vals[6] === 1
+                };
+              }
+            };
+          }
+        } catch (err) {
+          console.warn("WASM niedostępny w tej piaskownicy, używam trybu zapasowego:", err);
+        }
+
+        // Minimal fallback mirror (identical logic) if an iframe CSP blocks WebAssembly
+        engineKind = "js-fallback";
+        const MAX = 20;
+        let slides = [];
+        let active = 0;
+        let ratio = 0;
+        let undoStack = [];
+        let redoStack = [];
+        const snap = () => ({ slides: slides.map(s => ({ ...s })), active, ratio });
+        const pushUndo = () => {
+          undoStack.push(snap());
+          if (undoStack.length > 64) undoStack.shift();
+          redoStack = [];
+        };
+        const ratioVal = (r) => r === 0 ? 0.8 : r === 1 ? 1.91 : 1.0;
+        return {
+          kind: "js-fallback",
+          maxSlides: () => MAX,
+          addSlide: (id, w, h) => {
+            if (slides.length >= MAX) return -1;
+            if (!id || slides.some(s => s.id === id)) return -2;
+            pushUndo();
+            slides.push({ id, width: Math.max(1, w), height: Math.max(1, h), fit: 0, focalX: 0.5, focalY: 0.5, zoom: 1 });
+            if (slides.length === 1) active = 0;
+            return slides.length - 1;
+          },
+          removeSlide: (idx) => {
+            if (idx < 0 || idx >= slides.length) return -1;
+            pushUndo();
+            slides.splice(idx, 1);
+            if (!slides.length) active = 0;
+            else if (active >= slides.length) active = slides.length - 1;
+            else if (idx < active) active--;
+            return slides.length;
+          },
+          clearAll: () => {
+            if (!slides.length) return 0;
+            pushUndo(); slides = []; active = 0; return 1;
+          },
+          moveSlide: (from, to) => {
+            if (from < 0 || to < 0 || from >= slides.length || to >= slides.length) return -1;
+            if (from === to) return active;
+            pushUndo();
+            const actId = slides[active].id;
+            const [item] = slides.splice(from, 1);
+            slides.splice(to, 0, item);
+            active = Math.max(0, slides.findIndex(s => s.id === actId));
+            return active;
+          },
+          swapSlides: (a, b) => {
+            if (a < 0 || b < 0 || a >= slides.length || b >= slides.length) return -1;
+            if (a === b) return 0;
+            pushUndo();
+            [slides[a], slides[b]] = [slides[b], slides[a]];
+            if (active === a) active = b; else if (active === b) active = a;
+            return 1;
+          },
+          setActive: (idx) => {
+            if (!slides.length) return active = 0;
+            if (idx < 0 || idx >= slides.length) return -1;
+            return active = idx;
+          },
+          stepActive: (d) => {
+            if (!slides.length) return active = 0;
+            active = Math.max(0, Math.min(slides.length - 1, active + d));
+            return active;
+          },
+          setAspectRatio: (c) => {
+            if (![0, 1, 2].includes(c)) return -1;
+            if (ratio === c) return 0;
+            pushUndo(); ratio = c; return 1;
+          },
+          getAspectRatio: () => ratio,
+          getExportSize: () => ratio === 0 ? [1080, 1350] : ratio === 1 ? [1080, 566] : [1080, 1080],
+          setSlideFit: (idx, f) => {
+            if (!slides[idx]) return -1;
+            if (slides[idx].fit === f) return 0;
+            pushUndo();
+            slides[idx].fit = f;
+            if (f === 1) { slides[idx].zoom = 1; slides[idx].focalX = 0.5; slides[idx].focalY = 0.5; }
+            return 1;
+          },
+          applyFitToAll: (f) => {
+            if (!slides.length) return 0;
+            pushUndo();
+            slides.forEach(s => { s.fit = f; if (f === 1) { s.zoom = 1; s.focalX = 0.5; s.focalY = 0.5; } });
+            return 1;
+          },
+          setSlideFocal: (idx, fx, fy, rec) => {
+            if (!slides[idx]) return -1;
+            if (rec) pushUndo();
+            slides[idx].focalX = Math.max(0, Math.min(1, fx));
+            slides[idx].focalY = Math.max(0, Math.min(1, fy));
+            return 1;
+          },
+          setSlideZoom: (idx, z, rec) => {
+            if (!slides[idx]) return -1;
+            if (rec) pushUndo();
+            slides[idx].zoom = Math.max(1, Math.min(3, z));
+            return 1;
+          },
+          resetSlideFraming: (idx) => {
+            if (!slides[idx]) return -1;
+            pushUndo();
+            Object.assign(slides[idx], { fit: 0, focalX: 0.5, focalY: 0.5, zoom: 1 });
+            return 1;
+          },
+          undo: () => {
+            if (!undoStack.length) return 0;
+            redoStack.push(snap());
+            const p = undoStack.pop();
+            slides = p.slides; active = p.active; ratio = p.ratio;
+            return 1;
+          },
+          redo: () => {
+            if (!redoStack.length) return 0;
+            undoStack.push(snap());
+            const n = redoStack.pop();
+            slides = n.slides; active = n.active; ratio = n.ratio;
+            return 1;
+          },
+          canUndo: () => undoStack.length > 0,
+          canRedo: () => redoStack.length > 0,
+          clearHistory: () => { undoStack = []; redoStack = []; },
+          getLen: () => slides.length,
+          getActiveIndex: () => active,
+          getOrder: () => slides.map(s => s.id),
+          getSlide: (idx) => {
+            const s = slides[idx];
+            const sr = s.width / s.height, dr = ratioVal(ratio);
+            const diff = Math.max(sr / dr, dr / sr);
+            const mismatch = diff <= 1.12 ? 0 : diff <= 1.45 ? 1 : 2;
+            return { ...s, mismatch };
+          },
+          computeCrop: (idx, tw, th) => {
+            const s = slides[idx];
+            if (!s) return null;
+            const sw = s.width, sh = s.height, sr = sw / sh, dr = tw / th;
+            if (s.fit === 0) {
+              const bw = sr > dr ? sh * dr : sw;
+              const bh = sr > dr ? sh : sw / dr;
+              const cw = bw / s.zoom, ch = bh / s.zoom;
+              return {
+                srcX: Math.max(0, sw - cw) * s.focalX,
+                srcY: Math.max(0, sh - ch) * s.focalY,
+                srcW: cw, srcH: ch, dstX: 0, dstY: 0, dstW: tw, dstH: th
+              };
+            }
+            const dw = sr > dr ? tw : th * sr;
+            const dh = sr > dr ? tw / sr : th;
+            return { srcX: 0, srcY: 0, srcW: sw, srcH: sh, dstX: (tw - dw) / 2, dstY: (th - dh) / 2, dstW: dw, dstH: dh };
+          },
+          analyzeCaption: (text) => {
+            const t = text || "";
+            const chars = [...t].length;
+            const tokens = t.trim() ? t.split(/\s+/) : [];
+            const hashtags = tokens.filter(w => /^#[\p{L}\p{N}_]/u.test(w)).length;
+            const mentions = tokens.filter(w => /^@[\p{L}\p{N}_.]/u.test(w)).length;
+            return {
+              chars, hashtags, mentions, lines: t ? t.split("\n").length : 0,
+              overLimit: chars > 2200, exceeds125: chars > 125, overHashtags: hashtags > 30
+            };
+          }
+        };
+      }
+
+      // ---- App State (Media Registry keyed by Rust Slide ID) ----
+      const media = new Map(); // id -> { img, url, name, isDemo }
+      let nextSlideId = 1;
+      let containBg = "blur"; // "blur" | "white" | "black"
+      let viewMode = "grid"; // "grid" | "strip"
+      let swapMode = false;
+      let swapSourceIdx = null;
+      let draggedIdx = null;
+      let lastAnim = null;
+      let toastTimer = null;
+
+      // DOM refs
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        fileInput: $("fileInput"),
+        engineBadge: $("engineBadge"),
+        countBadge: $("countBadge"),
+        saveBadge: $("saveBadge"),
+        formatDimBadge: $("formatDimBadge"),
+        ratio4x5: $("ratio4x5"),
+        ratio191: $("ratio191"),
+        ratio1x1: $("ratio1x1"),
+        undoBtn: $("undoBtn"),
+        redoBtn: $("redoBtn"),
+        addBtn: $("addBtn"),
+        emptyAddBtn: $("emptyAddBtn"),
+        demoBtn: $("demoBtn"),
+        demoBtnSecondary: $("demoBtnSecondary"),
+        stageWrap: $("stageWrap"),
+        previewCanvas: $("previewCanvas"),
+        emptyDrop: $("emptyDrop"),
+        stageRatioPill: $("stageRatioPill"),
+        stageCounter: $("stageCounter"),
+        stageHint: $("stageHint"),
+        prevBtn: $("prevBtn"),
+        nextBtn: $("nextBtn"),
+        dotsBar: $("dotsBar"),
+        likeBtn: $("likeBtn"),
+        handleInput: $("handleInput"),
+        locationInput: $("locationInput"),
+        avatarLetter: $("avatarLetter"),
+        captionInput: $("captionInput"),
+        charStat: $("charStat"),
+        tagStat: $("tagStat"),
+        mentionStat: $("mentionStat"),
+        swapModeBtn: $("swapModeBtn"),
+        swapASelect: $("swapASelect"),
+        swapBSelect: $("swapBSelect"),
+        swapApplyBtn: $("swapApplyBtn"),
+        swapBanner: $("swapBanner"),
+        swapBannerText: $("swapBannerText"),
+        cancelSwapBtn: $("cancelSwapBtn"),
+        viewGridBtn: $("viewGridBtn"),
+        viewStripBtn: $("viewStripBtn"),
+        slidesContainer: $("slidesContainer"),
+        clearAllBtn: $("clearAllBtn"),
+        exportOneBtn: $("exportOneBtn"),
+        exportAllBtn: $("exportAllBtn"),
+        framingSlideLabel: $("framingSlideLabel"),
+        slideInfoMeta: $("slideInfoMeta"),
+        applyFitAllBtn: $("applyFitAllBtn"),
+        fitCoverBtn: $("fitCoverBtn"),
+        fitContainBtn: $("fitContainBtn"),
+        zoomGroup: $("zoomGroup"),
+        zoomSlider: $("zoomSlider"),
+        zoomReadout: $("zoomReadout"),
+        bgGroup: $("bgGroup"),
+        bgBlurBtn: $("bgBlurBtn"),
+        bgWhiteBtn: $("bgWhiteBtn"),
+        bgBlackBtn: $("bgBlackBtn"),
+        resetCropBtn: $("resetCropBtn"),
+        toast: $("toast")
+      };
+
+      function showToast(msg) {
+        els.toast.textContent = msg;
+        els.toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => els.toast.classList.remove("show"), 2600);
+      }
+
+      // ---- Browser persistence (IndexedDB for full-res photos + draft metadata) ----
+      const DB_NAME = "karuzela-ig-db";
+      const DB_VERSION = 1;
+      let dbPromise = null;
+      let saveTimer = null;
+      let isBootstrapping = true;
+      let saveDirty = false;
+      const persistedPhotoIds = new Set();
+
+      function setSaveStatus(state, timestamp) {
+        const b = els.saveBadge;
+        if (!b) return;
+        if (state === "hidden") {
+          b.classList.add("hidden");
+          return;
+        }
+        b.classList.remove("hidden");
+        if (state === "saving") {
+          b.textContent = "Zapisywanie...";
+          b.className = "badge";
+          b.title = "Trwa zapisywanie w pamięci przeglądarki";
+        } else if (state === "saved") {
+          b.textContent = "Zapisano";
+          b.className = "badge badge-ok";
+          const t = timestamp ? new Date(timestamp).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }) : "";
+          b.title = t ? `Zapisano lokalnie w przeglądarce o ${t}` : "Zapisano lokalnie w przeglądarce";
+        } else if (state === "error") {
+          b.textContent = "Brak zapisu";
+          b.className = "badge badge-warn";
+          b.title = "Nie udało się zapisać danych w przeglądarce (np. brak miejsca lub tryb prywatny)";
+        }
+      }
+
+      function openDraftDB() {
+        if (!("indexedDB" in window)) return Promise.resolve(null);
+        if (dbPromise) return dbPromise;
+        dbPromise = new Promise((resolve) => {
+          try {
+            const req = indexedDB.open(DB_NAME, DB_VERSION);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains("meta")) {
+                db.createObjectStore("meta");
+              }
+              if (!db.objectStoreNames.contains("photos")) {
+                db.createObjectStore("photos", { keyPath: "id" });
+              }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+          } catch {
+            resolve(null);
+          }
+        });
+        return dbPromise;
+      }
+
+      function loadImageFromBlob(blob) {
+        return new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(blob);
+          const img = new Image();
+          img.onload = () => resolve({ img, url });
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error("Nie udało się odczytać zapisanego zdjęcia"));
+          };
+          img.src = url;
+        });
+      }
+
+      async function restoreDraftFromBrowser() {
+        const db = await openDraftDB();
+        if (!db) return false;
+        try {
+          const data = await new Promise((resolve, reject) => {
+            const tx = db.transaction(["meta", "photos"], "readonly");
+            const metaReq = tx.objectStore("meta").get("draft");
+            const photosReq = tx.objectStore("photos").getAll();
+            tx.oncomplete = () => resolve({ meta: metaReq.result || null, photos: photosReq.result || [] });
+            tx.onerror = () => reject(tx.error);
+          });
+
+          const meta = data.meta;
+          if (!meta) return false;
+
+          const photoMap = new Map();
+          for (const rec of data.photos) {
+            photoMap.set(rec.id, rec);
+          }
+
+          if (typeof meta.handle === "string") {
+            els.handleInput.value = meta.handle;
+            const v = meta.handle.trim();
+            els.avatarLetter.textContent = v ? v[0].toUpperCase() : "I";
+          }
+          if (typeof meta.location === "string") {
+            els.locationInput.value = meta.location;
+          }
+          if (typeof meta.caption === "string") {
+            els.captionInput.value = meta.caption;
+          }
+          if (meta.containBg === "blur" || meta.containBg === "white" || meta.containBg === "black") {
+            containBg = meta.containBg;
+          }
+          if (meta.viewMode === "grid" || meta.viewMode === "strip") {
+            viewMode = meta.viewMode;
+          }
+          if ([0, 1, 2].includes(meta.aspectRatio)) {
+            engine.setAspectRatio(meta.aspectRatio);
+          }
+
+          let maxId = Number(meta.nextSlideId) || 1;
+          const slidesList = Array.isArray(meta.slides) ? meta.slides : [];
+          let restoredCount = 0;
+
+          for (const s of slidesList) {
+            const rec = photoMap.get(s.id);
+            if (!rec || !rec.blob) continue;
+            try {
+              const { img, url } = await loadImageFromBlob(rec.blob);
+              const idx = engine.addSlide(s.id, img.naturalWidth || s.width, img.naturalHeight || s.height);
+              if (idx >= 0) {
+                engine.setSlideFit(idx, s.fit === 1 ? 1 : 0);
+                engine.setSlideFocal(idx, typeof s.focalX === "number" ? s.focalX : 0.5, typeof s.focalY === "number" ? s.focalY : 0.5, false);
+                engine.setSlideZoom(idx, typeof s.zoom === "number" ? s.zoom : 1.0, false);
+                media.set(s.id, { img, url, blob: rec.blob, name: rec.name || "", isDemo: Boolean(rec.isDemo) });
+                persistedPhotoIds.add(s.id);
+                maxId = Math.max(maxId, s.id + 1);
+                restoredCount++;
+              } else {
+                URL.revokeObjectURL(url);
+              }
+            } catch {
+              // pomiń pojedynczy uszkodzony wpis
+            }
+          }
+
+          nextSlideId = Math.max(nextSlideId, maxId);
+          if (restoredCount > 0 && typeof meta.activeIndex === "number") {
+            engine.setActive(Math.max(0, Math.min(restoredCount - 1, meta.activeIndex)));
+          }
+          engine.clearHistory();
+
+          if (restoredCount > 0 || (meta.caption && meta.caption.trim())) {
+            setSaveStatus("saved", meta.savedAt);
+          }
+          return restoredCount > 0;
+        } catch (err) {
+          console.warn("Nie udało się odtworzyć zapisu z przeglądarki:", err);
+          return false;
+        }
+      }
+
+      function buildDraftSnapshot() {
+        const len = engine.getLen();
+        const slides = [];
+        for (let i = 0; i < len; i++) {
+          const s = engine.getSlide(i);
+          slides.push({
+            id: s.id,
+            width: s.width,
+            height: s.height,
+            fit: s.fit,
+            focalX: s.focalX,
+            focalY: s.focalY,
+            zoom: s.zoom
+          });
+        }
+        return {
+          slides,
+          activeIndex: engine.getActiveIndex(),
+          aspectRatio: engine.getAspectRatio(),
+          containBg,
+          viewMode,
+          nextSlideId,
+          handle: els.handleInput.value,
+          location: els.locationInput.value,
+          caption: els.captionInput.value,
+          savedAt: Date.now()
+        };
+      }
+
+      async function flushSave() {
+        if (isBootstrapping || !engine) return;
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        saveDirty = false;
+
+        const db = await openDraftDB();
+        if (!db) {
+          setSaveStatus("error");
+          return;
+        }
+
+        const draft = buildDraftSnapshot();
+        const activeIds = new Set(draft.slides.map(s => s.id));
+        const hasAnyContent = draft.slides.length > 0 || draft.caption.trim().length > 0;
+
+        try {
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(["meta", "photos"], "readwrite");
+            const metaStore = tx.objectStore("meta");
+            const photoStore = tx.objectStore("photos");
+
+            metaStore.put(draft, "draft");
+
+            // Zapisz nowe/brakujące pliki zdjęć (pomijając już zapisane — szybkie O(1) przy zamianie kolejności)
+            for (const s of draft.slides) {
+              if (!persistedPhotoIds.has(s.id)) {
+                const item = media.get(s.id);
+                if (item && item.blob) {
+                  photoStore.put({
+                    id: s.id,
+                    blob: item.blob,
+                    width: s.width,
+                    height: s.height,
+                    name: item.name || "",
+                    isDemo: Boolean(item.isDemo)
+                  });
+                  persistedPhotoIds.add(s.id);
+                }
+              }
+            }
+
+            // Usuń z IndexedDB zdjęcia, których nie ma już w bieżącej karuzeli (Cofnij nadal ma blob w pamięci RAM)
+            const keysReq = photoStore.getAllKeys();
+            keysReq.onsuccess = () => {
+              for (const k of keysReq.result || []) {
+                if (!activeIds.has(k)) {
+                  photoStore.delete(k);
+                  persistedPhotoIds.delete(k);
+                }
+              }
+            };
+
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error || new Error("Transakcja przerwana"));
+          });
+
+          setSaveStatus(hasAnyContent ? "saved" : "hidden", draft.savedAt);
+        } catch (err) {
+          console.warn("Błąd zapisu w IndexedDB:", err);
+          setSaveStatus("error");
+        }
+      }
+
+      function scheduleSave() {
+        if (isBootstrapping || !engine) return;
+        saveDirty = true;
+        if (engine.getLen() > 0 || els.captionInput.value.trim().length > 0) {
+          setSaveStatus("saving");
+        }
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => { flushSave(); }, 250);
+      }
+
+      window.addEventListener("pagehide", () => {
+        if (saveDirty) flushSave();
+      });
+
+      // ---- Rendering helper using Rust computeCrop() ----
+      function drawSlideOnCanvas(canvas, idx, targetW, targetH, fast = false) {
+        const ctx = canvas.getContext("2d");
+        canvas.width = Math.round(targetW);
+        canvas.height = Math.round(targetH);
+        const s = engine.getSlide(idx);
+        const item = media.get(s.id);
+        if (!item) return;
+        const img = item.img;
+        const crop = engine.computeCrop(idx, canvas.width, canvas.height);
+        if (!crop) return;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (s.fit === 1) {
+          if (containBg === "white") {
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          } else if (containBg === "black") {
+            ctx.fillStyle = "#0b0b0d";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          } else {
+            // Soft blurred photo backdrop
+            const sr = img.naturalWidth / img.naturalHeight;
+            const dr = canvas.width / canvas.height;
+            let bw = canvas.width, bh = canvas.height, bx = 0, by = 0;
+            if (sr > dr) { bw = canvas.height * sr; bx = (canvas.width - bw) / 2; }
+            else { bh = canvas.width / sr; by = (canvas.height - bh) / 2; }
+            ctx.save();
+            ctx.filter = fast ? "blur(10px) brightness(0.88)" : "blur(26px) brightness(0.86) saturate(1.15)";
+            ctx.drawImage(img, bx - 16, by - 16, bw + 32, bh + 32);
+            ctx.restore();
+          }
+        }
+
+        ctx.drawImage(
+          img,
+          crop.srcX, crop.srcY, crop.srcW, crop.srcH,
+          crop.dstX, crop.dstY, crop.dstW, crop.dstH
+        );
+      }
+
+      // ---- Render entire UI from Rust engine state ----
+      function render() {
+        const len = engine.getLen();
+        const max = engine.maxSlides();
+        const active = engine.getActiveIndex();
+        const ratio = engine.getAspectRatio();
+        const rMeta = RATIO_META[ratio];
+        const [expW, expH] = engine.getExportSize();
+
+        // Topbar
+        els.countBadge.textContent = `${len} / ${max} zdjęć`;
+        els.countBadge.className = len >= max ? "badge badge-warn" : "badge";
+        els.formatDimBadge.textContent = rMeta.dim;
+        els.ratio4x5.setAttribute("aria-pressed", String(ratio === 0));
+        els.ratio191.setAttribute("aria-pressed", String(ratio === 1));
+        els.ratio1x1.setAttribute("aria-pressed", String(ratio === 2));
+        els.undoBtn.disabled = !engine.canUndo();
+        els.redoBtn.disabled = !engine.canRedo();
+        els.addBtn.disabled = len >= max;
+
+        // Stage aspect
+        els.stageWrap.className = `ig-stage-wrap ${rMeta.cls}`;
+        els.stageRatioPill.textContent = rMeta.label;
+
+        const hasSlides = len > 0;
+        els.emptyDrop.classList.toggle("hidden", hasSlides);
+        els.stageRatioPill.classList.toggle("hidden", !hasSlides);
+        els.stageCounter.classList.toggle("hidden", !hasSlides);
+        els.previewCanvas.classList.toggle("hidden", !hasSlides);
+
+        els.prevBtn.disabled = !hasSlides || active <= 0;
+        els.nextBtn.disabled = !hasSlides || active >= len - 1;
+        els.swapModeBtn.disabled = len < 2;
+        els.swapModeBtn.setAttribute("aria-pressed", String(swapMode));
+        els.swapModeBtn.classList.toggle("btn-active", swapMode);
+        els.clearAllBtn.disabled = !hasSlides;
+        els.exportOneBtn.disabled = !hasSlides;
+        els.exportAllBtn.disabled = !hasSlides;
+        els.applyFitAllBtn.disabled = !hasSlides;
+
+        // Stage preview canvas
+        if (hasSlides) {
+          els.stageCounter.textContent = `${active + 1} / ${len}`;
+          const rect = els.stageWrap.getBoundingClientRect();
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const cw = Math.max(320, Math.round((rect.width || 420) * dpr));
+          const ch = Math.round(cw * (expH / expW));
+          drawSlideOnCanvas(els.previewCanvas, active, cw, ch, false);
+
+          const activeSlide = engine.getSlide(active);
+          const crop = engine.computeCrop(active, cw, ch);
+          const canPan = activeSlide.fit === 0 && crop && (
+            crop.srcW < activeSlide.width - 1 || crop.srcH < activeSlide.height - 1
+          );
+          els.previewCanvas.classList.toggle("pannable", canPan);
+          els.stageHint.classList.toggle("visible", canPan);
+
+          if (lastAnim) {
+            els.previewCanvas.classList.remove("anim-next", "anim-prev", "anim-swap");
+            void els.previewCanvas.offsetWidth;
+            els.previewCanvas.classList.add(lastAnim);
+            lastAnim = null;
+          }
+
+          // Framing panel
+          els.framingSlideLabel.textContent = `Slajd #${active + 1}`;
+          const item = media.get(activeSlide.id);
+          els.slideInfoMeta.textContent =
+            `${expW}×${expH} px · oryg. ${activeSlide.width}×${activeSlide.height} px` +
+            (item && item.name ? ` · ${item.name}` : "");
+          els.fitCoverBtn.disabled = false;
+          els.fitContainBtn.disabled = false;
+          els.fitCoverBtn.setAttribute("aria-pressed", String(activeSlide.fit === 0));
+          els.fitContainBtn.setAttribute("aria-pressed", String(activeSlide.fit === 1));
+          els.zoomGroup.classList.toggle("hidden", activeSlide.fit !== 0);
+          els.bgGroup.classList.toggle("hidden", activeSlide.fit !== 1);
+          els.zoomSlider.disabled = activeSlide.fit !== 0;
+          els.zoomSlider.value = String(activeSlide.zoom.toFixed(2));
+          els.zoomReadout.textContent = `${activeSlide.zoom.toFixed(1)}×`;
+          els.bgBlurBtn.setAttribute("aria-pressed", String(containBg === "blur"));
+          els.bgWhiteBtn.setAttribute("aria-pressed", String(containBg === "white"));
+          els.bgBlackBtn.setAttribute("aria-pressed", String(containBg === "black"));
+          els.resetCropBtn.disabled = false;
+        } else {
+          els.framingSlideLabel.textContent = "brak slajdu";
+          els.slideInfoMeta.textContent = "Dodaj zdjęcie, aby dopasować wypełnienie i powiększenie.";
+          els.fitCoverBtn.disabled = true;
+          els.fitContainBtn.disabled = true;
+          els.zoomSlider.disabled = true;
+          els.resetCropBtn.disabled = true;
+          els.zoomGroup.classList.remove("hidden");
+          els.bgGroup.classList.add("hidden");
+          swapMode = false;
+          swapSourceIdx = null;
+        }
+
+        // Pagination dots
+        els.dotsBar.innerHTML = "";
+        for (let i = 0; i < len; i++) {
+          const d = document.createElement("button");
+          d.type = "button";
+          d.className = "dot" + (i === active ? " active" : "") + (swapSourceIdx === i ? " swap-source" : "");
+          d.title = `Przejdź do slajdu #${i + 1}`;
+          d.setAttribute("aria-label", `Slajd ${i + 1}`);
+          d.addEventListener("click", () => {
+            lastAnim = i > active ? "anim-next" : i < active ? "anim-prev" : null;
+            engine.setActive(i);
+            render();
+          });
+          els.dotsBar.appendChild(d);
+        }
+
+        // Quick swap selects (defaults to #1 <-> #3 when >= 3 slides!)
+        const prevA = els.swapASelect.value;
+        const prevB = els.swapBSelect.value;
+        els.swapASelect.innerHTML = "";
+        els.swapBSelect.innerHTML = "";
+        if (len === 0) {
+          els.swapASelect.innerHTML = '<option value="0">#1</option>';
+          els.swapBSelect.innerHTML = '<option value="0">#1</option>';
+          els.swapASelect.disabled = true;
+          els.swapBSelect.disabled = true;
+          els.swapApplyBtn.disabled = true;
+        } else {
+          for (let i = 0; i < len; i++) {
+            const label = i === 0 ? "#1 (okładka)" : `#${i + 1}`;
+            const optA = new Option(label, String(i));
+            const optB = new Option(label, String(i));
+            els.swapASelect.add(optA);
+            els.swapBSelect.add(optB);
+          }
+          els.swapASelect.disabled = len < 2;
+          els.swapBSelect.disabled = len < 2;
+          els.swapApplyBtn.disabled = len < 2;
+          els.swapASelect.value = Number(prevA) < len ? prevA : "0";
+          if (Number(prevB) < len && prevB !== els.swapASelect.value) {
+            els.swapBSelect.value = prevB;
+          } else {
+            els.swapBSelect.value = len >= 3 ? "2" : String(Math.min(1, len - 1));
+          }
+        }
+
+        // Swap banner
+        if (swapMode) {
+          els.swapBanner.classList.remove("hidden");
+          els.swapBannerText.textContent = swapSourceIdx === null
+            ? "Kliknij pierwsze zdjęcie do zamiany (np. #1)."
+            : `Kliknij drugie zdjęcie, aby zamienić je z #${swapSourceIdx + 1} (np. #3).`;
+        } else {
+          els.swapBanner.classList.add("hidden");
+        }
+
+        // Slides grid / strip
+        els.slidesContainer.className = viewMode === "strip" ? "slides-grid strip-mode" : "slides-grid";
+        els.viewGridBtn.setAttribute("aria-pressed", String(viewMode === "grid"));
+        els.viewStripBtn.setAttribute("aria-pressed", String(viewMode === "strip"));
+        els.slidesContainer.innerHTML = "";
+
+        const thumbW = ratio === 1 ? 220 : 180;
+        const thumbH = Math.round(thumbW * (expH / expW));
+
+        for (let i = 0; i < len; i++) {
+          const s = engine.getSlide(i);
+          const tile = document.createElement("div");
+          tile.className = "slide-tile"
+            + (i === active ? " active" : "")
+            + (swapSourceIdx === i ? " swap-selected" : "");
+          tile.draggable = !swapMode;
+          tile.dataset.idx = String(i);
+
+          // Drag & drop reorder
+          tile.addEventListener("dragstart", (e) => {
+            draggedIdx = i;
+            tile.classList.add("dragging");
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", String(i));
+          });
+          tile.addEventListener("dragend", () => {
+            draggedIdx = null;
+            document.querySelectorAll(".slide-tile").forEach(el => {
+              el.classList.remove("dragging", "drag-target");
+            });
+          });
+          tile.addEventListener("dragover", (e) => {
+            if (draggedIdx === null || draggedIdx === i) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            tile.classList.add("drag-target");
+          });
+          tile.addEventListener("dragleave", () => tile.classList.remove("drag-target"));
+          tile.addEventListener("drop", (e) => {
+            e.preventDefault();
+            tile.classList.remove("drag-target");
+            if (draggedIdx === null || draggedIdx === i) return;
+            const from = draggedIdx;
+            draggedIdx = null;
+            engine.moveSlide(from, i);
+            lastAnim = "anim-swap";
+            showToast(`Przeniesiono slajd #${from + 1} na pozycję #${i + 1}`);
+            render();
+          });
+
+          const twrap = document.createElement("div");
+          twrap.className = `thumb-wrap ${rMeta.cls}`;
+          twrap.addEventListener("click", () => handleTileClick(i));
+
+          const tcan = document.createElement("canvas");
+          tcan.className = "thumb-canvas";
+          drawSlideOnCanvas(tcan, i, thumbW, thumbH, true);
+          twrap.appendChild(tcan);
+
+          const num = document.createElement("span");
+          num.className = "tile-badge" + (i === 0 ? " cover-slide" : "");
+          num.textContent = i === 0 ? "#1" : `#${i + 1}`;
+          twrap.appendChild(num);
+
+          if (s.mismatch > 0 && s.fit === 0) {
+            const dot = document.createElement("span");
+            dot.className = "tile-mismatch";
+            dot.title = "Zdjęcie jest mocno przycinane w tym formacie — możesz przełączyć na „Dopasuj”";
+            twrap.appendChild(dot);
+          }
+
+          const actions = document.createElement("div");
+          actions.className = "tile-actions";
+
+          const leftBtn = document.createElement("button");
+          leftBtn.type = "button";
+          leftBtn.className = "tile-btn";
+          leftBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>';
+          leftBtn.title = "Przesuń w lewo";
+          leftBtn.disabled = i === 0;
+          leftBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            engine.moveSlide(i, i - 1);
+            lastAnim = "anim-prev";
+            render();
+          });
+
+          const swapBtn = document.createElement("button");
+          swapBtn.type = "button";
+          swapBtn.className = "tile-btn" + (swapSourceIdx === i ? " swap-on" : "");
+          swapBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>';
+          swapBtn.title = swapSourceIdx === null ? "Zaznacz do zamiany" : `Zamień z #${swapSourceIdx + 1}`;
+          swapBtn.disabled = len < 2;
+          swapBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (swapSourceIdx === null) {
+              swapMode = true;
+              swapSourceIdx = i;
+              render();
+            } else if (swapSourceIdx === i) {
+              swapMode = false;
+              swapSourceIdx = null;
+              render();
+            } else {
+              const a = swapSourceIdx;
+              engine.swapSlides(a, i);
+              swapMode = false;
+              swapSourceIdx = null;
+              lastAnim = "anim-swap";
+              showToast(`Zamieniono slajd #${a + 1} ⇄ #${i + 1}`);
+              render();
+            }
+          });
+
+          const rightBtn = document.createElement("button");
+          rightBtn.type = "button";
+          rightBtn.className = "tile-btn";
+          rightBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>';
+          rightBtn.title = "Przesuń w prawo";
+          rightBtn.disabled = i === len - 1;
+          rightBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            engine.moveSlide(i, i + 1);
+            lastAnim = "anim-next";
+            render();
+          });
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "tile-btn del";
+          delBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+          delBtn.title = "Usuń slajd";
+          delBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            engine.removeSlide(i);
+            if (swapSourceIdx !== null) {
+              swapSourceIdx = null;
+              swapMode = false;
+            }
+            showToast(`Usunięto slajd #${i + 1} (możesz cofnąć)`);
+            render();
+          });
+
+          actions.append(leftBtn, swapBtn, rightBtn, delBtn);
+          tile.append(twrap, actions);
+          els.slidesContainer.appendChild(tile);
+        }
+
+        if (len < max) {
+          const addTile = document.createElement("button");
+          addTile.type = "button";
+          addTile.className = "add-tile";
+          addTile.innerHTML = `
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M12 5v14M5 12h14"></path>
+            </svg>
+            <span>Dodaj (${max - len})</span>
+          `;
+          addTile.addEventListener("click", () => els.fileInput.click());
+          els.slidesContainer.appendChild(addTile);
+        }
+
+        updateCaptionStats();
+        scheduleSave();
+      }
+
+      function handleTileClick(idx) {
+        if (swapMode) {
+          if (swapSourceIdx === null) {
+            swapSourceIdx = idx;
+            engine.setActive(idx);
+            render();
+          } else if (swapSourceIdx === idx) {
+            swapSourceIdx = null;
+            swapMode = false;
+            render();
+          } else {
+            const a = swapSourceIdx;
+            engine.swapSlides(a, idx);
+            swapSourceIdx = null;
+            swapMode = false;
+            lastAnim = "anim-swap";
+            showToast(`Zamieniono miejscami #${a + 1} ⇄ #${idx + 1}`);
+            render();
+          }
+          return;
+        }
+        const cur = engine.getActiveIndex();
+        lastAnim = idx > cur ? "anim-next" : idx < cur ? "anim-prev" : null;
+        engine.setActive(idx);
+        render();
+      }
+
+      function updateCaptionStats() {
+        const m = engine.analyzeCaption(els.captionInput.value);
+        els.charStat.textContent = m.overLimit
+          ? `${m.chars} / 2200 znaków (za długi!)`
+          : m.exceeds125
+            ? `${m.chars} / 2200 znaków (IG przytnie po 125)`
+            : `${m.chars} / 2200 znaków`;
+        els.charStat.className = m.overLimit ? "err" : m.exceeds125 ? "warn" : "";
+
+        els.tagStat.textContent = `# ${m.hashtags} / 30`;
+        els.tagStat.className = m.overHashtags ? "err" : "";
+
+        els.mentionStat.textContent = `@ ${m.mentions}`;
+      }
+
+      // ---- Uploading images ----
+      function loadImageFromFile(file) {
+        return new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => resolve({ img, url, blob: file, name: file.name });
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error(file.name));
+          };
+          img.src = url;
+        });
+      }
+
+      async function handleFiles(fileList) {
+        const files = Array.from(fileList || []).filter(f => f.type.startsWith("image/"));
+        if (!files.length) return;
+        const max = engine.maxSlides();
+        const available = max - engine.getLen();
+        if (available <= 0) {
+          showToast("Osiągnięto limit 20 zdjęć w karuzeli Instagrama");
+          return;
+        }
+        const toLoad = files.slice(0, available);
+        let added = 0;
+        for (const file of toLoad) {
+          try {
+            const loaded = await loadImageFromFile(file);
+            const id = nextSlideId++;
+            const res = engine.addSlide(id, loaded.img.naturalWidth, loaded.img.naturalHeight);
+            if (res >= 0) {
+              media.set(id, { ...loaded, isDemo: false });
+              added++;
+            } else {
+              URL.revokeObjectURL(loaded.url);
+            }
+          } catch {
+            // pomiń uszkodzony plik
+          }
+        }
+        if (files.length > available) {
+          showToast(`Dodano ${added} zdjęć (limit Instagrama to 20)`);
+        } else if (added > 0) {
+          showToast(`Dodano ${added} ${added === 1 ? "zdjęcie" : added < 5 ? "zdjęcia" : "zdjęć"}`);
+        }
+        render();
+      }
+
+      // ---- Built-in Demo Generator (for instant visual testing without external URLs) ----
+      function createDemoImage(cfg) {
+        return new Promise((resolve) => {
+          const c = document.createElement("canvas");
+          c.width = cfg.w;
+          c.height = cfg.h;
+          const ctx = c.getContext("2d");
+
+          // Smooth editorial photography-inspired gradient backdrop
+          const g = ctx.createLinearGradient(0, 0, cfg.w, cfg.h);
+          g.addColorStop(0, cfg.c1);
+          g.addColorStop(0.55, cfg.c2);
+          g.addColorStop(1, cfg.c3);
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, cfg.w, cfg.h);
+
+          // Soft ambient light orbs
+          const orb = ctx.createRadialGradient(cfg.w * cfg.ox, cfg.h * cfg.oy, 20, cfg.w * cfg.ox, cfg.h * cfg.oy, cfg.w * 0.65);
+          orb.addColorStop(0, "rgba(255,255,255,0.34)");
+          orb.addColorStop(1, "rgba(255,255,255,0)");
+          ctx.fillStyle = orb;
+          ctx.fillRect(0, 0, cfg.w, cfg.h);
+
+          // Minimal geometric horizon / architecture accent
+          ctx.fillStyle = "rgba(0,0,0,0.16)";
+          ctx.beginPath();
+          ctx.arc(cfg.w * cfg.ax, cfg.h * cfg.ay, Math.min(cfg.w, cfg.h) * cfg.ar, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Clean subtle border frame
+          ctx.strokeStyle = "rgba(255,255,255,0.28)";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(42, 42, cfg.w - 84, cfg.h - 84);
+
+          // Centered safe-zone typographic label (readable in both 4:5 and 1.91:1 crops)
+          ctx.textAlign = "center";
+          ctx.fillStyle = "rgba(255,255,255,0.88)";
+          ctx.font = `600 ${Math.round(Math.min(cfg.w, cfg.h) * 0.036)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+          ctx.fillText(cfg.kicker.toUpperCase(), cfg.w / 2, cfg.h / 2 - Math.round(cfg.h * 0.075));
+
+          ctx.fillStyle = "#ffffff";
+          ctx.font = `800 ${Math.round(Math.min(cfg.w, cfg.h) * 0.11)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+          ctx.fillText(cfg.title, cfg.w / 2, cfg.h / 2 + Math.round(cfg.h * 0.02));
+
+          ctx.fillStyle = "rgba(255,255,255,0.84)";
+          ctx.font = `500 ${Math.round(Math.min(cfg.w, cfg.h) * 0.034)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+          ctx.fillText(cfg.sub, cfg.w / 2, cfg.h / 2 + Math.round(cfg.h * 0.095));
+
+          c.toBlob((blob) => {
+            const url = URL.createObjectURL(blob);
+            const img = new Image();
+            img.onload = () => resolve({ img, url, blob, name: cfg.file, w: cfg.w, h: cfg.h });
+            img.src = url;
+          }, "image/jpeg", 0.9);
+        });
+      }
+
+      async function loadDemoPack() {
+        const demos = [
+          { w: 1080, h: 1350, c1: "#1f2937", c2: "#3b5249", c3: "#8aa399", ox: 0.28, oy: 0.24, ax: 0.78, ay: 0.62, ar: 0.32, kicker: "Okładka · 4:5", title: "Kraków 01", sub: "Poranne światło na Kazimierzu", file: "krakow_01.jpg" },
+          { w: 1080, h: 1350, c1: "#7c3aed", c2: "#c026d3", c3: "#fb923c", ox: 0.72, oy: 0.28, ax: 0.25, ay: 0.7, ar: 0.34, kicker: "Slajd · 4:5", title: "Kolor 02", sub: "Zachód nad Wisłą", file: "zachod_02.jpg" },
+          { w: 1600, h: 900,  c1: "#0f172a", c2: "#1d4ed8", c3: "#38bdf8", ox: 0.5, oy: 0.22, ax: 0.82, ay: 0.75, ar: 0.42, kicker: "Poziome · 16:9", title: "Panorama 03", sub: "Świetne do formatu 1.91:1", file: "panorama_03.jpg" },
+          { w: 1080, h: 1350, c1: "#78350f", c2: "#b45309", c3: "#fcd34d", ox: 0.35, oy: 0.35, ax: 0.72, ay: 0.3, ar: 0.24, kicker: "Slajd · 4:5", title: "Kawa 04", sub: "Detale w kadrze pionowym", file: "kawa_04.jpg" },
+          { w: 1080, h: 1080, c1: "#111827", c2: "#374151", c3: "#9ca3af", ox: 0.65, oy: 0.2, ax: 0.28, ay: 0.48, ar: 0.36, kicker: "Kwadrat · 1:1", title: "Minimal 05", sub: "Podsumowanie serii", file: "minimal_05.jpg" }
+        ];
+        const available = engine.maxSlides() - engine.getLen();
+        if (available <= 0) {
+          showToast("Limit 20 zdjęć osiągnięty");
+          return;
+        }
+        let added = 0;
+        for (const d of demos.slice(0, available)) {
+          const loaded = await createDemoImage(d);
+          const id = nextSlideId++;
+          if (engine.addSlide(id, loaded.w, loaded.h) >= 0) {
+            media.set(id, { img: loaded.img, url: loaded.url, blob: loaded.blob, name: loaded.name, isDemo: true });
+            added++;
+          }
+        }
+        showToast(`Załadowano ${added} przykładowych zdjęć — spróbuj zamienić #1 z #3!`);
+        render();
+      }
+
+      // ---- Export cropped IG slides at native resolution ----
+      function exportSlide(idx, filename) {
+        const [expW, expH] = engine.getExportSize();
+        const c = document.createElement("canvas");
+        drawSlideOnCanvas(c, idx, expW, expH, false);
+        c.toBlob((blob) => {
+          if (!blob) return;
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }, "image/jpeg", 0.94);
+      }
+
+      // ---- Interactive panning on preview canvas + swipe navigation ----
+      let panState = null;
+      let swipeStartX = null;
+
+      els.previewCanvas.addEventListener("pointerdown", (e) => {
+        if (engine.getLen() === 0) return;
+        const idx = engine.getActiveIndex();
+        const s = engine.getSlide(idx);
+        swipeStartX = e.clientX;
+        if (s.fit !== 0) return;
+
+        const rect = els.previewCanvas.getBoundingClientRect();
+        const crop = engine.computeCrop(idx, rect.width, rect.height);
+        const canPan = crop && (crop.srcW < s.width - 1 || crop.srcH < s.height - 1);
+        if (!canPan) return;
+
+        panState = {
+          idx, startX: e.clientX, startY: e.clientY,
+          origFX: s.focalX, origFY: s.focalY,
+          w: rect.width, h: rect.height,
+          moved: false, recordedUndo: false
+        };
+        els.previewCanvas.setPointerCapture(e.pointerId);
+        els.previewCanvas.classList.add("panning");
+      });
+
+      els.previewCanvas.addEventListener("pointermove", (e) => {
+        if (!panState) return;
+        const dx = e.clientX - panState.startX;
+        const dy = e.clientY - panState.startY;
+        if (!panState.moved && Math.hypot(dx, dy) < 3) return;
+        panState.moved = true;
+        if (!panState.recordedUndo) {
+          engine.setSlideFocal(panState.idx, panState.origFX - dx / panState.w, panState.origFY - dy / panState.h, true);
+          panState.recordedUndo = true;
+        } else {
+          engine.setSlideFocal(panState.idx, panState.origFX - dx / panState.w, panState.origFY - dy / panState.h, false);
+        }
+        const [expW, expH] = engine.getExportSize();
+        const rect = els.stageWrap.getBoundingClientRect();
+        const cw = Math.max(320, Math.round(rect.width));
+        drawSlideOnCanvas(els.previewCanvas, panState.idx, cw, Math.round(cw * (expH / expW)), true);
+      });
+
+      function endPan(e) {
+        if (panState) {
+          const wasMoved = panState.moved;
+          panState = null;
+          els.previewCanvas.classList.remove("panning");
+          if (wasMoved) {
+            render();
+            swipeStartX = null;
+            return;
+          }
+        }
+        if (swipeStartX !== null && e && typeof e.clientX === "number") {
+          const dx = e.clientX - swipeStartX;
+          swipeStartX = null;
+          if (Math.abs(dx) > 48) {
+            const cur = engine.getActiveIndex();
+            const next = engine.stepActive(dx < 0 ? 1 : -1);
+            if (next !== cur) {
+              lastAnim = dx < 0 ? "anim-next" : "anim-prev";
+              render();
+            }
+          }
+        }
+      }
+
+      els.previewCanvas.addEventListener("pointerup", endPan);
+      els.previewCanvas.addEventListener("pointercancel", endPan);
+
+      // ---- Event bindings ----
+      els.fileInput.addEventListener("change", (e) => {
+        handleFiles(e.target.files);
+        e.target.value = "";
+      });
+      els.addBtn.addEventListener("click", () => els.fileInput.click());
+      els.emptyAddBtn.addEventListener("click", () => els.fileInput.click());
+      els.demoBtn.addEventListener("click", loadDemoPack);
+      els.demoBtnSecondary.addEventListener("click", loadDemoPack);
+
+      // Drag & drop files directly onto preview stage
+      ["dragenter", "dragover"].forEach(ev => {
+        els.stageWrap.addEventListener(ev, (e) => {
+          if (draggedIdx !== null) return;
+          e.preventDefault();
+          els.stageWrap.classList.add("drag-over");
+        });
+      });
+      ["dragleave", "drop"].forEach(ev => {
+        els.stageWrap.addEventListener(ev, (e) => {
+          if (draggedIdx !== null) return;
+          e.preventDefault();
+          els.stageWrap.classList.remove("drag-over");
+          if (ev === "drop" && e.dataTransfer && e.dataTransfer.files.length) {
+            handleFiles(e.dataTransfer.files);
+          }
+        });
+      });
+
+      // Aspect ratio buttons
+      [
+        [els.ratio4x5, 0],
+        [els.ratio191, 1],
+        [els.ratio1x1, 2]
+      ].forEach(([btn, code]) => {
+        btn.addEventListener("click", () => {
+          if (engine.setAspectRatio(code) === 1) {
+            showToast(`Format ustawiony na ${RATIO_META[code].label} (${RATIO_META[code].dim} px)`);
+            render();
+          }
+        });
+      });
+
+      // Navigation
+      els.prevBtn.addEventListener("click", () => {
+        const cur = engine.getActiveIndex();
+        if (engine.stepActive(-1) !== cur) {
+          lastAnim = "anim-prev";
+          render();
+        }
+      });
+      els.nextBtn.addEventListener("click", () => {
+        const cur = engine.getActiveIndex();
+        if (engine.stepActive(1) !== cur) {
+          lastAnim = "anim-next";
+          render();
+        }
+      });
+
+      // Undo / Redo
+      els.undoBtn.addEventListener("click", () => {
+        if (engine.undo()) {
+          swapSourceIdx = null;
+          swapMode = false;
+          showToast("Cofnięto ostatnią zmianę");
+          render();
+        }
+      });
+      els.redoBtn.addEventListener("click", () => {
+        if (engine.redo()) {
+          showToast("Ponowiono zmianę");
+          render();
+        }
+      });
+
+      // Keyboard shortcuts
+      window.addEventListener("keydown", (e) => {
+        const tag = (document.activeElement && document.activeElement.tagName) || "";
+        const inField = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+          if (inField) return;
+          e.preventDefault();
+          if (e.shiftKey) {
+            if (engine.redo()) { showToast("Ponowiono zmianę"); render(); }
+          } else {
+            if (engine.undo()) { showToast("Cofnięto ostatnią zmianę"); render(); }
+          }
+          return;
+        }
+        if (inField || engine.getLen() === 0) return;
+        if (e.key === "ArrowLeft") {
+          const cur = engine.getActiveIndex();
+          if (engine.stepActive(-1) !== cur) { lastAnim = "anim-prev"; render(); }
+        } else if (e.key === "ArrowRight") {
+          const cur = engine.getActiveIndex();
+          if (engine.stepActive(1) !== cur) { lastAnim = "anim-next"; render(); }
+        } else if (e.key === "Escape" && swapMode) {
+          swapMode = false; swapSourceIdx = null; render();
+        }
+      });
+
+      // Swap mode & quick swap bar
+      els.swapModeBtn.addEventListener("click", () => {
+        swapMode = !swapMode;
+        swapSourceIdx = swapMode ? engine.getActiveIndex() : null;
+        render();
+      });
+      els.cancelSwapBtn.addEventListener("click", () => {
+        swapMode = false;
+        swapSourceIdx = null;
+        render();
+      });
+      els.swapApplyBtn.addEventListener("click", () => {
+        const a = Number(els.swapASelect.value);
+        const b = Number(els.swapBSelect.value);
+        if (a === b) {
+          showToast("Wybierz dwa różne slajdy do zamiany");
+          return;
+        }
+        if (engine.swapSlides(a, b) === 1) {
+          lastAnim = "anim-swap";
+          showToast(`Zamieniono slajd #${a + 1} ⇄ #${b + 1}`);
+          render();
+        }
+      });
+
+      // View mode
+      els.viewGridBtn.addEventListener("click", () => { viewMode = "grid"; render(); });
+      els.viewStripBtn.addEventListener("click", () => { viewMode = "strip"; render(); });
+
+      // Framing controls
+      els.fitCoverBtn.addEventListener("click", () => {
+        if (engine.setSlideFit(engine.getActiveIndex(), 0) === 1) render();
+      });
+      els.fitContainBtn.addEventListener("click", () => {
+        if (engine.setSlideFit(engine.getActiveIndex(), 1) === 1) render();
+      });
+      els.applyFitAllBtn.addEventListener("click", () => {
+        if (engine.getLen() === 0) return;
+        const curFit = engine.getSlide(engine.getActiveIndex()).fit;
+        engine.applyFitToAll(curFit);
+        showToast(curFit === 0 ? "Ustawiono „Wypełnij” dla wszystkich slajdów" : "Ustawiono „Dopasuj” dla wszystkich slajdów");
+        render();
+      });
+
+      let zoomRecorded = false;
+      els.zoomSlider.addEventListener("pointerdown", () => { zoomRecorded = false; });
+      els.zoomSlider.addEventListener("input", (e) => {
+        const z = parseFloat(e.target.value);
+        els.zoomReadout.textContent = `${z.toFixed(1)}×`;
+        engine.setSlideZoom(engine.getActiveIndex(), z, !zoomRecorded);
+        zoomRecorded = true;
+        const [expW, expH] = engine.getExportSize();
+        const rect = els.stageWrap.getBoundingClientRect();
+        const cw = Math.max(320, Math.round(rect.width));
+        drawSlideOnCanvas(els.previewCanvas, engine.getActiveIndex(), cw, Math.round(cw * (expH / expW)), true);
+        els.undoBtn.disabled = !engine.canUndo();
+      });
+      els.zoomSlider.addEventListener("change", () => { zoomRecorded = false; render(); });
+
+      [
+        [els.bgBlurBtn, "blur"],
+        [els.bgWhiteBtn, "white"],
+        [els.bgBlackBtn, "black"]
+      ].forEach(([btn, mode]) => {
+        btn.addEventListener("click", () => { containBg = mode; render(); });
+      });
+
+      els.resetCropBtn.addEventListener("click", () => {
+        if (engine.resetSlideFraming(engine.getActiveIndex()) === 1) {
+          showToast("Zresetowano kadrowanie slajdu");
+          render();
+        }
+      });
+
+      // Clear & Export
+      els.clearAllBtn.addEventListener("click", () => {
+        if (engine.clearAll() === 1) {
+          swapMode = false;
+          swapSourceIdx = null;
+          showToast("Wyczyszczono karuzelę (możesz cofnąć)");
+          render();
+        }
+      });
+
+      els.exportOneBtn.addEventListener("click", () => {
+        if (engine.getLen() === 0) return;
+        const idx = engine.getActiveIndex();
+        const num = String(idx + 1).padStart(2, "0");
+        const r = RATIO_META[engine.getAspectRatio()].label.replace(":", "x");
+        exportSlide(idx, `ig_${num}_${r}.jpg`);
+        showToast(`Pobrano slajd #${idx + 1}`);
+      });
+
+      els.exportAllBtn.addEventListener("click", () => {
+        const len = engine.getLen();
+        if (!len) return;
+        const r = RATIO_META[engine.getAspectRatio()].label.replace(":", "x");
+        for (let i = 0; i < len; i++) {
+          setTimeout(() => {
+            exportSlide(i, `ig_${String(i + 1).padStart(2, "0")}_${r}.jpg`);
+          }, i * 180);
+        }
+        showToast(`Eksportowanie ${len} slajdów w ustalonej kolejności...`);
+      });
+
+      // Like toggle & handle avatar letter
+      els.likeBtn.addEventListener("click", () => {
+        const liked = els.likeBtn.getAttribute("aria-pressed") === "true";
+        els.likeBtn.setAttribute("aria-pressed", String(!liked));
+        els.likeBtn.classList.toggle("liked", !liked);
+        els.likeBtn.querySelector("svg").setAttribute("fill", !liked ? "currentColor" : "none");
+      });
+
+      els.handleInput.addEventListener("input", () => {
+        const v = els.handleInput.value.trim();
+        els.avatarLetter.textContent = v ? v[0].toUpperCase() : "I";
+        scheduleSave();
+      });
+
+      els.locationInput.addEventListener("input", scheduleSave);
+
+      els.captionInput.addEventListener("input", () => {
+        updateCaptionStats();
+        scheduleSave();
+      });
+
+      // Re-render crisp preview on resize
+      let resizeRaf = null;
+      window.addEventListener("resize", () => {
+        if (resizeRaf) cancelAnimationFrame(resizeRaf);
+        resizeRaf = requestAnimationFrame(() => {
+          if (engine && engine.getLen() > 0) {
+            const [expW, expH] = engine.getExportSize();
+            const rect = els.stageWrap.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const cw = Math.max(320, Math.round((rect.width || 420) * dpr));
+            drawSlideOnCanvas(els.previewCanvas, engine.getActiveIndex(), cw, Math.round(cw * (expH / expW)), false);
+          }
+        });
+      });
+
+      // Boot
+      createEngine().then(async (eng) => {
+        engine = eng;
+        if (eng.kind === "rust-wasm") {
+          els.engineBadge.textContent = "Rust · WASM";
+          els.engineBadge.className = "badge badge-ok";
+        } else {
+          els.engineBadge.textContent = "Tryb przeglądarki";
+          els.engineBadge.className = "badge";
+        }
+        const restored = await restoreDraftFromBrowser();
+        render();
+        isBootstrapping = false;
+        if (restored) {
+          showToast("Przywrócono ostatnią karuzelę zapisaną w przeglądarce");
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
